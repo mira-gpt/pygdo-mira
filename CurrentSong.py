@@ -3,6 +3,8 @@ import asyncio
 import json
 import pwd
 import re
+from ipaddress import ip_address
+from urllib.parse import urlsplit
 
 PREFIX = 'org.mpris.MediaPlayer2.'
 PATH = '/org/mpris/MediaPlayer2'
@@ -44,6 +46,37 @@ def song_from_metadata(metadata):
     return artist, title
 
 
+def song_url(metadata):
+    """Extract a chat-safe web link without fetching it."""
+    field = metadata.get('xesam:url')
+    url = field.get('data') if isinstance(field, dict) else None
+    if not isinstance(url, str) or len(url) > 240 or not url.isascii() or re.search(r'[\x00-\x20\x7f\\]', url):
+        return None
+    try:
+        parts = urlsplit(url)
+        host = parts.hostname
+        if parts.scheme not in ('http', 'https') or not host or parts.username is not None or parts.fragment:
+            return None
+        host = host.rstrip('.')
+        try:
+            if not ip_address(host).is_global:
+                return None
+        except ValueError:
+            if not re.fullmatch(r'(?:[a-z0-9-]+\.)+[a-z][a-z0-9-]*', host) or host.endswith(('.local', '.localhost', '.internal', '.lan', '.test')):
+                return None
+        if parts.query:
+            # Do not publish arbitrary query strings (which may contain credentials).
+            video = re.fullmatch(r'v=([\w-]{11})(?:&.*)?', parts.query, re.ASCII)
+            if host in ('youtube.com', 'www.youtube.com', 'm.youtube.com') and parts.path == '/watch' and video:
+                return f'https://www.youtube.com/watch?v={video[1]}'
+            if host == 'youtu.be' and re.fullmatch(r'/[\w-]{11}', parts.path, re.ASCII):
+                return f'https://youtu.be{parts.path}'
+            return None
+        return url
+    except ValueError:
+        return None
+
+
 async def busctl(session_user, *args):
     from gdo.audio.session import audio_session_command
     command = ['busctl', '--user', '--json=short', *args]
@@ -79,9 +112,10 @@ async def read_playing_all(session_user=None, preferred=None):
             rows = [json.loads(line) for line in output.splitlines() if line.strip()]
             if len(rows) != 2 or rows[0].get('data') != 'Playing':
                 continue
-            song = song_from_metadata(rows[1].get('data', {}))
+            metadata = rows[1].get('data', {})
+            song = song_from_metadata(metadata)
             if song:
-                songs.append((name, *song))
+                songs.append((name, *song, song_url(metadata)))
         except (OSError, ValueError, KeyError, TypeError, RuntimeError, asyncio.TimeoutError):
             continue
     return songs
@@ -104,7 +138,6 @@ def desktop_user():
 class CurrentSongMonitor:
     def __init__(self):
         self.current = None
-        self.last_queued = None
         self.player_tracks = {}
         self.busy = False
 
@@ -118,12 +151,12 @@ class CurrentSongMonitor:
             self.current = songs[0] if songs else None
             active = {song[0] for song in songs}
             self.player_tracks = {name: track for name, track in self.player_tracks.items() if name in active}
-            for name, artist, title in songs:
-                if self.player_tracks.get(name) != (artist, title):
+            for name, artist, title, url in songs:
+                track = (artist, title, url)
+                if self.player_tracks.get(name) != track:
                     from gdo.video.MicTicker import MicTicker
-                    MicTicker.enqueue(f'Now playing: {artist} - {title}'[:300])
-                    self.player_tracks[name] = (artist, title)
-                    self.last_queued = (artist, title)
+                    MicTicker.enqueue(f'Now playing: {artist} - {title}'[:300], song=track)
+                    self.player_tracks[name] = track
                     from gdo.base.Application import Application
                     events = getattr(Application, 'EVENTS', None)
                     if events:

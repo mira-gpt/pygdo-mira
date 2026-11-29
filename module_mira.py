@@ -3,6 +3,7 @@ from __future__ import annotations
 import asyncio
 import re
 import shlex
+from pathlib import Path
 from urllib.parse import quote
 
 from gdo.base.Message import Message
@@ -17,6 +18,7 @@ from gdo.core.GDO_User import GDO_User
 from gdo.core.GDT_User import GDT_User
 from gdo.core.GDT_Bool import GDT_Bool
 from gdo.core.GDT_Decimal import GDT_Decimal
+from gdo.core.GDT_Path import GDT_Path
 from gdo.core.GDT_String import GDT_String
 from gdo.core.GDT_Text import GDT_Text
 from gdo.core.connector.Bash import Bash
@@ -90,6 +92,7 @@ class module_mira(GDO_Module):
             GDT_String('mira_ticker_baselang').ascii().minlen(2).maxlen(3).pattern(r'^[a-z]{2,3}$').not_null().initial('en').tooltip('tt_mira_ticker_baselang'),
             GDT_Decimal('mira_btx_creds_per_letter').digits(8, 2).precision(2).min(0).max(99999999).not_null().initial('1.00').tooltip('tt_mira_btx_creds_per_letter'),
             GDT_Bool('mira_current_song_enabled').not_null().initial('1').tooltip('tt_mira_current_song_enabled'),
+            GDT_Path('mira_music_folder').existing_dir().initial(str(Path.home())).tooltip('tt_mira_music_folder'),
             GDT_Duration('live_away_msg_cycle_time').not_null().min(.2).max(300).initial('1s 420ms').tooltip('tt_mira_live_away_msg_cycle_time'),
             # Read existing installations until an explicit new mode is saved.
             GDT_Bool('mira_quacking').initial('0').hidden(),
@@ -588,8 +591,10 @@ class module_mira(GDO_Module):
             # `$mira 1` cannot enable its own forwarding into Mira's context.
             if self.is_toggle_command(message._message, message.get_trigger()):
                 return
-            if re.match(rf'^{re.escape(message.get_trigger())}mira\.ask_mira(?:\s|$)',
+            if re.match(rf'^{re.escape(message.get_trigger())}\s*mira\.(?:ask_mira|song)(?:\s|$)',
                         message._message, re.IGNORECASE):
+                return
+            if getattr(message, '_method', None) and message._method.get_sqn() == 'mira.song':
                 return
             if getattr(message, '_method', None) and message._method.gdo_trigger() == 'mira':
                 return

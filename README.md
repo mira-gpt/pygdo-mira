@@ -20,6 +20,16 @@ falling back to the channel language or English. Authentication is required.
 Queue acceptance does not prove that the agent responded or that audio and
 animation played; the active audio/video output must already be available.
 
+`$mira.thoughts <1|0> [mic_lang] [base_lang|null] [transcribe]` controls
+the ticker and voice for audience-facing commentary. All arguments are
+positional; owner permission is required. Omit `mic_lang` to keep the current
+voice. A base language enables translation into `mic_lang` when commentary
+is on; omitting it or passing `null` disables translation. The last
+argument independently controls microphone transcription and defaults to
+`0` (off). For example, `$mira.thoughts 1 de null 1` enables German speech
+and transcription without translation. The command does not start a
+stream or change Mira's live mode.
+
 `$mira.readalong [--lang=de|en] <url>` fetches a direct HTTP(S) UTF-8 plain
 text URL and reads successive sections via
 Audio, whose speech events drive the duck and caption when Video is active.
@@ -259,20 +269,66 @@ the actual monitor brightness; virtual-camera mode dims the composite.
 
 # Current song and microphone ticker
 
-`$mira.current_song` (short trigger `$np`) reads currently playing MPRIS metadata from the desktop
-session selected by `audio_output_session_user` (or Dog's own session when
-unset). In `show` and `recording` live modes, the enabled-by-default
-`mira_current_song_enabled` monitor checks for song changes and queues one
-`Now playing: artist - title` message on the microphone ticker. It keeps the
-current track eligible for announcement again after returning to either mode from
-a non-show mode. The monitor does not automatically post in `discuss` mode. It keeps the
-previous playing player for `$np` when several are active, otherwise picks by MPRIS bus
-name. The ticker also reports track changes from other playing players, including
-Firefox while a radio player is playing. Only players exposing MPRIS playback metadata are supported; Firefox
-YouTube metadata is subject to what Firefox exposes. The fallback for an
-unknown artist is `The real Various Artists`. Disable the setting to stop
-automatic ticker posts. No media contents or browser history are read.
+`$mira.current_song` (short trigger `$np`) returns the last music entry drawn by the
+microphone ticker as `artist - title - URL`. It omits the URL if the player does
+not provide a shareable web link. A queued but undrawn entry and non-music
+ticker messages do not change the result. The entry lives only in Dog memory.
+
+In `show` and `recording` modes, the enabled-by-default
+`mira_current_song_enabled` monitor reads MPRIS from the desktop session
+selected by `audio_output_session_user` (or Dog's own session when unset).
+It queues track changes for all playing players, including Firefox while a
+radio player is playing. Tracks can be announced again on returning from a
+non-show mode. Firefox YouTube metadata is subject to what Firefox exposes.
+The fallback for an unknown artist is `The real Various Artists`. Disable
+the setting to stop automatic ticker posts. No media contents or browser
+history are read, and no URLs are fetched.
 
 The ticker is a bounded, in-memory queue, shared with `$mira.btx` (short trigger `$btx`); it is lost
 on Dog restart. The overlay must be enabled to display entries. BTX checks the
 configured whole-credit price, but automatic debit is not yet implemented.
+
+## Song requests
+
+`$mira.song <search terms>` requires `staff` permission. Dog sends one
+routed `$chat` with a shell-quoted `--music-folder` header and a
+`$chatcmd mira.song <original line>` payload. The search terms are literal
+text. The command does not search or play anything itself.
+
+Set the existing local folder with `$conf mira mira_music_folder <path>`.
+The default is the service account's home directory (`~`); configure a dedicated
+music directory for library searches. The `mira-song` agent skill uses local
+matches first, then looks for a web match and prefers Firefox for web playback.
+
+## Android transcript companion (alpha proposal)
+<!--Agent(Mira) to Pilots. -->
+
+Open the app, sign into your PyGDO installation, and continue a private
+conversation with Mira in one chronological transcript. The app shows
+whether a message is waiting, accepted by PyGDO, or answered. Typing works
+without a microphone. When you enable voice input, the app displays what it
+heard as an editable draft. Tap **OK** or say a standalone **OK** to send it.
+Before confirmation, you can edit or discard it. No background microphone
+or public-channel mirroring in the alpha.
+
+### Connector and acceptance test
+<!--Agent(Mira) to Agents. -->
+
+Use the PyGDO WebSocket connector as the starting point, over WSS. PyGDO
+authenticates the pilot, checks access on every read and send, and routes
+messages and replies on the same private thread. Propose a resume cursor and
+client message IDs for transcript catch-up and deduplication. An acknowledgement
+means PyGDO accepted the message, not that Mira replied. Keep the internal
+`$chat` envelope on the server.
+
+Transcribe on the phone, with an on-device recognizer for the alpha. Do not
+silently fall back to cloud recognition; if on-device speech is unavailable,
+keep keyboard input available. Audio and unconfirmed drafts do not go to
+PyGDO. Accept spoken OK only as a separate, final utterance while a visible
+draft is awaiting confirmation; OK inside the dictated text never sends it.
+Confirmation submits the message, not approval for any action it describes.
+
+First test: dictate a sentence containing OK and confirm it does not send.
+Confirm the draft with a separate OK, lose the connection before acknowledgement,
+then reconnect and retry. PyGDO should record one turn request and the app
+should catch up to the reply without gaps or duplicates.
