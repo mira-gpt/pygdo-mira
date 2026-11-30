@@ -64,6 +64,8 @@ async def fetch_text(url):
 def split_text(text, size=PART_SIZE):
     if len(text) > MAX_TEXT:
         raise ValueError(f'Text must have 1 to {MAX_TEXT} characters')
+    from gdo.audio.SpeechChunks import speech_without_code
+    text = speech_without_code(text)
     # ASCII art and separators should not be spoken as long symbol sequences.
     text = re.sub(r'([^\w\s.!?。！？]|_)\1{2,}', ' ', text)
     text = ' '.join(text.split())

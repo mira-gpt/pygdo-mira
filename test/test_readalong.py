@@ -22,9 +22,10 @@ class ReadAlongTest(unittest.IsolatedAsyncioTestCase):
             field = GDT_Language('lang').audiolangs()
             for code in VOICES:
                 self.assertIsNotNone(field.to_value(code))
-            self.assertIsNone(field.to_value('fr'))
+            self.assertIsNone(field.to_value('zz'))
             field.gdo_query()
-        table.select.return_value.where.assert_called_with("lang_iso IN ('en', 'de', 'ko', 'vi', 'ja', 'sq', 'ru', 'ar')")
+        codes = ', '.join(repr(code) for code in VOICES)
+        table.select.return_value.where.assert_called_with(f'lang_iso IN ({codes})')
 
     def test_parts_are_bounded_and_preserve_text(self):
         text = 'Hallo zusammen! ' * 70
