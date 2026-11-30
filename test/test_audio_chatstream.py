@@ -30,9 +30,11 @@ class AudioChatStreamTest(unittest.IsolatedAsyncioTestCase):
             self.assertEqual('off', mira.cfg_mira_livemode())
         with patch.object(mira, 'get_config_val', return_value='cohost'):
             self.assertEqual('show', mira.cfg_mira_livemode())
-        for mode in ('off', 'work', 'show', 'discuss', 'recording'):
+        for mode in ('off', 'work', 'show', 'discuss', 'recording', 'night'):
             with patch.object(mira, 'get_config_val', return_value=mode):
                 self.assertEqual(mode, mira.cfg_mira_livemode())
+        with patch.object(mira, 'get_config_val', return_value='night'):
+            self.assertIn('--live=night', mira.with_liveshow_state('$chat\nhello\n$chat_done'))
 
     async def test_recording_is_forwarded_to_agent(self):
         event = '$chatstream 12 --lang=en --call=mic --seq=0 --status=final --user=42\nHello'
