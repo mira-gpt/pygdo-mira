@@ -10,6 +10,16 @@ def field(data):
 
 
 class SongMetadataTest(unittest.TestCase):
+    def test_chromeus_only_accepts_public_youtube_watch_urls(self):
+        from gdo.mira.ChromeusSong import watch_id
+        self.assertEqual('CfGvGVUAE8U', watch_id('https://www.youtube.com/watch?v=CfGvGVUAE8U&t=2'))
+        for url in ('https://not-youtube.test/watch?v=CfGvGVUAE8U',
+                    'https://user@www.youtube.com/watch?v=CfGvGVUAE8U',
+                    'https://www.youtube.com/account?v=CfGvGVUAE8U',
+                    'https://www.youtube.com/watch?v=CfGvGVUAE8U&v=abcdefghijk'):
+            with self.subTest(url=url):
+                self.assertIsNone(watch_id(url))
+
     def test_now_playing_trigger(self):
         from gdo.mira.method.current_song import current_song
         self.assertEqual('np', current_song.gdo_trig())
@@ -37,6 +47,59 @@ class SongMetadataTest(unittest.TestCase):
 
 
 class SongMonitorTest(unittest.IsolatedAsyncioTestCase):
+    async def test_chromeus_fallback_gets_stars_without_changing_song_metadata(self):
+        monitor = CurrentSongMonitor()
+        track = ('Artist', 'Song', 'https://www.youtube.com/watch?v=abcdefghijk')
+        song = ('chromeus:abcdefghijk', *track)
+        with patch('gdo.mira.CurrentSong.desktop_user', return_value=None), \
+                patch('gdo.mira.CurrentSong.read_playing_all', new_callable=AsyncMock, side_effect=lambda *_: []), \
+                patch('gdo.mira.CurrentSong.read_chromeus_playing', new_callable=AsyncMock, return_value=[song]), \
+                patch('gdo.video.MicTicker.MicTicker.enqueue') as enqueue:
+            await monitor.poll()
+            await monitor.poll()
+        enqueue.assert_called_once_with('★ Now playing: Artist - Song ☆', song=track)
+
+    async def test_native_chromium_metadata_skips_browser_poll(self):
+        monitor = CurrentSongMonitor()
+        song = ('org.mpris.MediaPlayer2.chromium.instance_1', 'Artist', 'Song', 'https://example.org/track')
+        with patch('gdo.mira.CurrentSong.desktop_user', return_value=None), \
+                patch('gdo.mira.CurrentSong.read_playing_all', new_callable=AsyncMock, return_value=[song]), \
+                patch('gdo.mira.CurrentSong.read_chromeus_playing', new_callable=AsyncMock) as fallback, \
+                patch('gdo.video.MicTicker.MicTicker.enqueue') as enqueue:
+            await monitor.poll()
+        fallback.assert_not_awaited()
+        enqueue.assert_called_once_with('★ Now playing: Artist - Song ☆', song=song[1:])
+
+    async def test_np_keeps_youtube_link_when_native_chromium_omits_it(self):
+        from gdo.mira.method.current_song import current_song
+        from gdo.video.MicTicker import MicTicker
+        from collections import deque
+
+        monitor = CurrentSongMonitor()
+        url = 'https://www.youtube.com/watch?v=CTFXetst_tw'
+        native = ('org.mpris.MediaPlayer2.chromium.instance_1', 'Christian Schneider', 'Solo - X Out', None)
+        browser = [('chromeus:CTFXetst_tw', 'Christian Schneider - Topic', 'Solo - X Out', url)]
+        with (patch('gdo.mira.CurrentSong.desktop_user', return_value=None),
+              patch('gdo.mira.CurrentSong.read_playing_all', new_callable=AsyncMock, return_value=[native]),
+              patch('gdo.mira.CurrentSong.read_chromeus_playing', new_callable=AsyncMock, return_value=browser),
+              patch.multiple(MicTicker, _queue=deque(), _current=None, _started=0, _last_song=None)):
+            await monitor.poll()
+            text, started = MicTicker.snapshot(1)
+            self.assertEqual('★ Now playing: Christian Schneider - Solo - X Out ☆', text)
+            MicTicker.shown(started)
+            command = MagicMock()
+            await current_song.gdo_execute(command)
+            command.reply.assert_called_once_with('mira_current_song_ticker_url', (*native[1:3], url))
+
+    def test_ambiguous_or_mismatched_browser_links_are_not_attached(self):
+        from gdo.mira.CurrentSong import merge_chromeus_links
+
+        song = ('org.mpris.MediaPlayer2.chromium', 'Artist', 'Song', None)
+        candidates = [('chromeus:1', 'Artist', 'Song', 'https://youtu.be/abcdefghijk'),
+                      ('chromeus:2', 'Artist', 'Song', 'https://youtu.be/lmnopqrstuv')]
+        self.assertEqual([song], merge_chromeus_links([song], candidates))
+        self.assertEqual([song], merge_chromeus_links([song], [('chromeus:3', 'Other Artist', 'Song', candidates[0][3])]))
+
     async def test_song_change_emits_only_once(self):
         from gdo.base.Application import Application
         events = MagicMock()

@@ -7,6 +7,14 @@ Project-facing Mira context and helpers for the PyGDO chatbot system.
 
 The `mira_challs` module adds the Challenges page to the left sidebar.
 
+`mira.click <assist-session-uuid> "Play"` queues a click on a uniquely matching
+button or link label in the main frame of a shared Firefox Assist tab. Use the
+exact label from a fresh tab snapshot. The method is owner-only on the local
+`bash` connector. Firefox Assist still enforces its tab grant and approval
+mode; a queued click does not prove execution or playback. No window focus,
+desktop screenshot or mouse movement is needed. If Firefox requires trusted
+user activation for autoplay, a DOM click alone may not satisfy it.
+
 `$mira.greet <name> [--lang=de]` queues a non-interrupting `$chatgreet`
 event asking Mira to greet the named person and share a brief update. Language
 defaults to the channel language, or English if unavailable; `--lang` overrides
@@ -281,8 +289,13 @@ It queues track changes for all playing players, including Firefox while a
 radio player is playing. Tracks can be announced again on returning from a
 non-show mode. Firefox YouTube metadata is subject to what Firefox exposes.
 The fallback for an unknown artist is `The real Various Artists`. Disable
-the setting to stop automatic ticker posts. No media contents or browser
-history are read, and no URLs are fetched.
+the setting to stop automatic ticker posts. When the Chromeus module is active
+on port 9222 and Chromium's desktop metadata or shareable URL is missing, the
+monitor checks playing, unmuted YouTube watch tabs through the local browser
+endpoint. It adds a missing URL only when the artist and title identify one
+unambiguous link.
+Ads and paused tabs are ignored. Chromium entries get stars in the ticker;
+`$np` keeps the plain metadata. No media files or browser history are read.
 
 The ticker is a bounded, in-memory queue, shared with `$mira.btx` (short trigger `$btx`); it is lost
 on Dog restart. The overlay must be enabled to display entries. BTX checks the

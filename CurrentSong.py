@@ -1,4 +1,4 @@
-"""Read MPRIS metadata from the configured local desktop session, never control it."""
+"""Read now-playing metadata from the desktop session and optional Chromeus."""
 import asyncio
 import json
 import pwd
@@ -135,6 +135,45 @@ def desktop_user():
         return None
 
 
+def is_chromium(player):
+    return any(player == name or player.startswith(name + '.') for name in
+               (PREFIX + 'chromium', PREFIX + 'chrome', PREFIX + 'google-chrome'))
+
+
+async def read_chromeus_playing():
+    from gdo.base.Application import Application
+    loader = getattr(Application, 'LOADER', None)
+    module = loader.get_module('mira_chromeus') if loader else None
+    if module is None or str(module.get_config_val('chromeus_port') or '9222') != '9222':
+        return []
+    from gdo.mira.ChromeusSong import read_tracks
+    songs = []
+    for artist, title, url in await read_tracks():
+        title = clean(title)
+        if title:
+            songs.append(('chromeus:' + url.rsplit('=', 1)[1], clean(artist) or UNKNOWN_ARTIST, title, url))
+    return songs
+
+
+def merge_chromeus_links(songs, browser_songs):
+    """Keep native metadata and attach only an unambiguous matching watch URL."""
+    def key(artist, title):
+        return (artist.casefold().removesuffix(' - topic'), title.casefold())
+
+    links = {}
+    for _, artist, title, url in browser_songs:
+        if url:
+            links.setdefault(key(artist, title), set()).add(url)
+    merged = []
+    for name, artist, title, url in songs:
+        if not url and is_chromium(name):
+            candidates = links.get(key(artist, title), ())
+            if len(candidates) == 1:
+                url = next(iter(candidates))
+        merged.append((name, artist, title, url))
+    return merged
+
+
 class CurrentSongMonitor:
     def __init__(self):
         self.current = None
@@ -148,6 +187,11 @@ class CurrentSongMonitor:
         try:
             preferred = self.current[0] if self.current else None
             songs = await read_playing_all(desktop_user(), preferred)
+            chromium = [song for song in songs if is_chromium(song[0])]
+            if not chromium:
+                songs = songs + await read_chromeus_playing()
+            elif any(not song[3] for song in chromium):
+                songs = merge_chromeus_links(songs, await read_chromeus_playing())
             self.current = songs[0] if songs else None
             active = {song[0] for song in songs}
             self.player_tracks = {name: track for name, track in self.player_tracks.items() if name in active}
@@ -155,7 +199,10 @@ class CurrentSongMonitor:
                 track = (artist, title, url)
                 if self.player_tracks.get(name) != track:
                     from gdo.video.MicTicker import MicTicker
-                    MicTicker.enqueue(f'Now playing: {artist} - {title}'[:300], song=track)
+                    label = f'Now playing: {artist} - {title}'
+                    if is_chromium(name) or name.startswith('chromeus:'):
+                        label = f'★ {label[:296]} ☆'
+                    MicTicker.enqueue(label[:300], song=track)
                     self.player_tracks[name] = track
                     from gdo.base.Application import Application
                     events = getattr(Application, 'EVENTS', None)
