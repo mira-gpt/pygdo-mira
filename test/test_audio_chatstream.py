@@ -1,4 +1,5 @@
 import unittest
+from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
 from gdo.mira.module_mira import module_mira
@@ -73,3 +74,19 @@ class AudioChatStreamTest(unittest.IsolatedAsyncioTestCase):
                              mira.with_liveshow_state('intro\n\n$chatgoal task'))
             self.assertEqual('$chatstreambegin 12 --live=off --show-host=unknown',
                              mira.with_liveshow_state('$chatstreambegin 12'))
+
+    def test_heartbeat_keeps_channel_language_and_gets_show_context(self):
+        mira = module_mira()
+        channel = SimpleNamespace(get_id=lambda: 84, get_lang_iso=lambda: 'de')
+        host = SimpleNamespace(get_name=lambda: 'Giz More')
+        payload = '#84 Example: hello\n$chat_done'
+        with patch.object(mira, 'cfg_mira_livemode', return_value='show'), \
+             patch.object(mira, 'get_config_val', return_value='en'), \
+             patch.object(mira, 'get_config_value', return_value=host), \
+             patch.object(mira, 'microphone_language', return_value='pl'):
+            event = mira.with_liveshow_state(mira.heartbeat_event(channel, payload))
+        self.assertEqual(
+            "$heartbeat #84 --lang=de --mic-lang=pl --ticker-baselang=en"
+            " --live=show --show-host='Giz More'\n" + payload,
+            event,
+        )

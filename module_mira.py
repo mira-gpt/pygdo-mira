@@ -214,15 +214,16 @@ class module_mira(GDO_Module):
             host = 'unknown'
         lines = event.splitlines(keepends=True)
         for i, line in enumerate(lines):
-            if re.match(r'^\$chat(?!_done)[a-z]*(?:\s|$)', line):
+            if match := re.match(r'^\$(chat[a-z]*|heartbeat)(?=\s|$)', line):
                 newline = '\n' if line.endswith('\n') else ''
                 text = line.rstrip('\n')
+                event_type = match[1]
                 if text.startswith('$chatgoal '):
                     lines[i] = f'$chatgoal --live={state} --show-host={shlex.quote(host)} {text[len("$chatgoal "):]}{newline}'
                 else:
-                    if (text == '$chat' or text.startswith('$chat ')) and not re.search(r'(?:^|\s)--mic-lang=', text):
+                    if event_type in ('chat', 'heartbeat') and not re.search(r'(?:^|\s)--mic-lang=', text):
                         text += f' --mic-lang={self.microphone_language()}'
-                    if (text == '$chat' or text.startswith('$chat ') or text.startswith('$chatstream ')) and not re.search(r'(?:^|\s)--ticker-baselang=', text):
+                    if event_type in ('chat', 'chatstream', 'heartbeat') and not re.search(r'(?:^|\s)--ticker-baselang=', text):
                         try:
                             base = self.get_config_val('mira_ticker_baselang')
                         except Exception:

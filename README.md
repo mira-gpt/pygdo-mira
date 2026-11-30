@@ -99,6 +99,11 @@ The `mira` module depends on `chat`. Its event handlers forward opted-in chat
 activity and join events to the configured tmux pane, and timers handle
 heartbeats, goalbeats, health changes and Shadowlamb polling.
 
+An idle `$heartbeat #<channel_id>` keeps its channel reply language in
+`--lang` and includes the same configured show context as `$chat`:
+`--mic-lang`, `--ticker-baselang`, `--live` and `--show-host`.
+Those settings do not confirm that microphone capture or streaming is active.
+
 `mira_triggered_by` is a comma-separated list of nicknames that trigger a chat
 context flush; the default is `mira,allagents`. Matching is case-insensitive
 and respects the existing nickname boundaries. Channel and user forwarding
