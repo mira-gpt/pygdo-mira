@@ -39,7 +39,7 @@ class WebsocketEventTest(unittest.IsolatedAsyncioTestCase):
         mira = module_mira()
         loader = MagicMock()
         loader.get_module.return_value.is_enabled.return_value = True
-        loader.get_module.return_value.is_game_host.return_value = True
+        loader.get_module.return_value.game_host_name.return_value = 'duckhunt'
         with patch('gdo.mira.module_mira.Application.LOADER', loader, create=True), \
              patch.object(mira, 'is_user_enabled', return_value=True), \
              patch.object(mira, 'is_mirrored_inbound', return_value=False), \

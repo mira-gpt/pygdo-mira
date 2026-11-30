@@ -1,4 +1,5 @@
 import unittest
+import shlex
 from types import SimpleNamespace
 from unittest.mock import patch
 
@@ -21,6 +22,15 @@ class ChatReplyRouteTest(GDOTestCase):
             sender = SimpleNamespace(get_id=lambda: value)
             self.assertNotIn('--reply-', module_mira.chat_event(None, 'hello', sender))
 
+    def test_game_name_is_one_header_argument_and_only_for_hosts(self):
+        game = "Duck's Hunt\n--reply-to=2"
+        event = module_mira.chat_event(None, 'hello', game_host=True, game=game)
+        header, body = event.split('\n', 1)
+        self.assertIn("--the-game=Duck's Hunt --reply-to=2", shlex.split(header))
+        self.assertNotIn('--reply-to=2', shlex.split(header))
+        self.assertEqual('hello\n$chat_done', body)
+        self.assertNotIn('--the-game=', module_mira.chat_event(None, 'hello', game=game))
+
 
 class GameHostChatTest(unittest.IsolatedAsyncioTestCase):
     async def test_only_the_triggering_game_host_adds_a_header_flag(self):
@@ -31,10 +41,10 @@ class GameHostChatTest(unittest.IsolatedAsyncioTestCase):
         for is_host in (True, False):
             with self.subTest(is_host=is_host):
                 author = SimpleNamespace(get_name=lambda: 'Player', get_server=lambda: server,
-                                         is_persisted=lambda: True, get_setting_value=lambda key: is_host)
+                                         is_persisted=lambda: True)
                 author.get_effective_user = lambda: author
                 botgaming = SimpleNamespace(is_enabled=lambda: True,
-                                            is_game_host=lambda sender: sender.get_setting_value('botgaming_host'))
+                                            game_host_name=lambda sender: 'duckhunt' if is_host else '')
                 loader = SimpleNamespace(get_module=lambda name: botgaming)
                 text = 'A match started' if is_host else 'Mira: hello'
                 message = SimpleNamespace(_env_server=server, _env_user=author, _env_channel=channel,
@@ -54,4 +64,5 @@ class GameHostChatTest(unittest.IsolatedAsyncioTestCase):
                 header, body = send.call_args.args[0].split('\n', 1)
                 self.assertIn('--reply-in=42', header)
                 self.assertEqual(is_host, '--gamehost=1' in header)
+                self.assertEqual(is_host, '--the-game=duckhunt' in header)
                 self.assertEqual(f'{history}\n$chat_done', body)

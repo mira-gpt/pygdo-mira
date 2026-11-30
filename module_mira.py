@@ -483,7 +483,8 @@ class module_mira(GDO_Module):
         return 'unknown'
 
     @classmethod
-    def chat_event(cls, channel, payload: str, author=None, *, game_host: bool = False) -> str:
+    def chat_event(cls, channel, payload: str, author=None, *, game_host: bool = False,
+                   game: str | None = None) -> str:
         """Wrap routed context with an explicit, complete chat envelope."""
         language = cls.chat_language(channel)
         mic_language = cls.microphone_language()
@@ -504,6 +505,10 @@ class module_mira(GDO_Module):
             except (AttributeError, TypeError, ValueError):
                 pass
         game_host_hint = ' --gamehost=1' if game_host else ''
+        if game_host and isinstance(game, str):
+            game = ' '.join(game.split())
+            if game and len(game) <= 120 and not re.search(r'[\x00-\x1f\x7f-\x9f]', game):
+                game_host_hint += f' --the-game={shlex.quote(game)}'
         return (f'$chat{route} --lang={language} --trigger={cls.chat_trigger(channel)} '
                 f'--mic-lang={mic_language}{game_host_hint}\n' +
                 payload.rstrip('\r\n') + '\n$chat_done')
@@ -643,15 +648,17 @@ class module_mira(GDO_Module):
         comment_command = not out_instead_of_in and self.websocket_commentary_requested(message)
         loader = getattr(Application, 'LOADER', None)
         botgaming = loader.get_module('botgaming') if loader else None
-        game_host = bool(not out_instead_of_in and botgaming and botgaming.is_enabled()
-                         and botgaming.is_game_host(author))
+        game = (botgaming.game_host_name(author)
+                if not out_instead_of_in and botgaming and botgaming.is_enabled() else '')
+        game_host = bool(game)
         if (is_lup or immediate_notice or game_host or self.is_addressed(payload) or comment_command) and out_instead_of_in == False:
             payload = self.read_context(path)
             if not payload:
                 Files.remove(path)
                 return
             try:
-                event = self.chat_event(channel, payload, author, game_host=game_host)
+                event = self.chat_event(channel, payload, author, game_host=game_host,
+                                        game=game)
                 if comment_command:
                     event = event.replace('$chat ', '$chat --comment-command=1 ', 1)
                 send_to_mira(self.with_liveshow_state(event))
