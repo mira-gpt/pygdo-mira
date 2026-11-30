@@ -78,6 +78,10 @@ for the routed reply.
 `mira_ticker_baselang` (default `en`) as a hint for the left thoughts ticker.
 It does not translate commentary or change the microphone transcript.
 
+`--gamehost=1` marks a `$chat` event triggered by a sender configured as a
+BotGaming host. The flag is omitted for ordinary events. It describes the
+triggering sender, not earlier messages in the envelope, and grants no permissions.
+
 `--comment-command=1` identifies an opt-in WebSocket command event for Mira
 to comment on; it does not authorize re-executing the command. Dog processes
 the original command normally.

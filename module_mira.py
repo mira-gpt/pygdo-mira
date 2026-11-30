@@ -483,7 +483,7 @@ class module_mira(GDO_Module):
         return 'unknown'
 
     @classmethod
-    def chat_event(cls, channel, payload: str, author=None) -> str:
+    def chat_event(cls, channel, payload: str, author=None, *, game_host: bool = False) -> str:
         """Wrap routed context with an explicit, complete chat envelope."""
         language = cls.chat_language(channel)
         mic_language = cls.microphone_language()
@@ -503,8 +503,9 @@ class module_mira(GDO_Module):
                     route = f' --reply-{("in" if channel is not None else "to")}={target_id}'
             except (AttributeError, TypeError, ValueError):
                 pass
+        game_host_hint = ' --gamehost=1' if game_host else ''
         return (f'$chat{route} --lang={language} --trigger={cls.chat_trigger(channel)} '
-                f'--mic-lang={mic_language}\n' +
+                f'--mic-lang={mic_language}{game_host_hint}\n' +
                 payload.rstrip('\r\n') + '\n$chat_done')
 
     @classmethod
@@ -650,7 +651,7 @@ class module_mira(GDO_Module):
                 Files.remove(path)
                 return
             try:
-                event = self.chat_event(channel, payload, author)
+                event = self.chat_event(channel, payload, author, game_host=game_host)
                 if comment_command:
                     event = event.replace('$chat ', '$chat --comment-command=1 ', 1)
                 send_to_mira(self.with_liveshow_state(event))
