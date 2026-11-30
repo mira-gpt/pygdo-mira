@@ -27,7 +27,7 @@ def detect_voice(text, fallback):
 
 def start(coroutine):
     from gdo.audio.PlaybackTasks import PlaybackTasks
-    task = PlaybackTasks.start(coroutine)
+    task = PlaybackTasks.start(coroutine, speech=True)
     tasks.add(task)
     task.add_done_callback(tasks.discard)
     return task
