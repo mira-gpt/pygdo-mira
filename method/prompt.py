@@ -2,7 +2,7 @@ from gdo.base.GDT import GDT
 from gdo.base.Method import Method
 from gdo.core.GDT_RestOfText import GDT_RestOfText
 from gdo.date.Time import Time
-from gdo.mira.util import send_to_mira
+from gdo.mira.util import send_to_mira, websocket_ai_allowed
 
 
 class prompt(Method):
@@ -33,6 +33,8 @@ class prompt(Method):
         return user.get_name_sid()
 
     def gdo_execute(self) -> GDT:
+        if not websocket_ai_allowed(self._env_server, getattr(self, '_message', None)):
+            return self.err('err_ws_mira_ai_disabled')
         channel = self._env_channel
         location = channel.get_name() if channel else '#-'
         text = self.param_value('prompt')

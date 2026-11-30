@@ -17,6 +17,16 @@ DEFAULT_MIRA_TMUX_USER = 'mira'
 MIRA_TMUX_HELPER = '/usr/local/bin/mira-tmux'
 
 
+def websocket_ai_allowed(server, message=None) -> bool:
+    if not server or server.gdo_val('serv_connector') != 'websocket':
+        return True
+    if getattr(message, '_ws_allow_mira_ai', True) is False:
+        return False
+    from gdo.websocket.module_websocket import module_websocket
+    module = module_websocket.instance()
+    return getattr(module, 'cfg_allow_mira_ai', lambda: True)()
+
+
 def chat_show_context(event: str) -> str:
     """Add configured show context, or honest unknowns outside Dog."""
     try:

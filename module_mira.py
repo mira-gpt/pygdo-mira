@@ -24,7 +24,7 @@ from gdo.core.GDT_Text import GDT_Text
 from gdo.core.connector.Bash import Bash
 from gdo.date.GDT_Duration import GDT_Duration
 from gdo.date.Time import Time
-from gdo.mira.util import send_to_mira
+from gdo.mira.util import send_to_mira, websocket_ai_allowed
 from gdo.mira.GDT_MiraMood import GDT_MiraMood
 from gdo.mira.GDT_MiraLiveMode import GDT_MiraLiveMode
 
@@ -592,6 +592,8 @@ class module_mira(GDO_Module):
         # to type a second "mira" address or enable every virtual room manually.
         is_lup = bool(message._env_server and message._env_server.gdo_val('serv_connector') == 'lup')
         if not out_instead_of_in:
+            if not websocket_ai_allowed(message._env_server, message):
+                return
             # Events normally arrive before command parsing, while delayed
             # listeners can see the already parsed method.  Cover both so
             # `$mira 1` cannot enable its own forwarding into Mira's context.
@@ -651,7 +653,9 @@ class module_mira(GDO_Module):
         game = (botgaming.game_host_name(author)
                 if not out_instead_of_in and botgaming and botgaming.is_enabled() else '')
         game_host = bool(game)
-        if (is_lup or immediate_notice or game_host or self.is_addressed(payload) or comment_command) and out_instead_of_in == False:
+        ws_force = getattr(message, '_ws_all_to_mira', False)
+        if not out_instead_of_in and (is_lup or immediate_notice or game_host or ws_force
+                                      or self.is_addressed(payload) or comment_command):
             payload = self.read_context(path)
             if not payload:
                 Files.remove(path)

@@ -26,6 +26,19 @@ class WebsocketCommentaryTest(unittest.TestCase):
 
 
 class WebsocketEventTest(unittest.IsolatedAsyncioTestCase):
+    async def test_disabled_websocket_ai_does_not_buffer_input(self):
+        server = MagicMock()
+        server.gdo_val.return_value = 'websocket'
+        message = SimpleNamespace(_env_server=server, _message='Mira, hello')
+        mod = MagicMock()
+        mod.cfg_allow_mira_ai.return_value = False
+        with (patch('gdo.websocket.module_websocket.module_websocket.instance', return_value=mod),
+              patch('gdo.mira.module_mira.Files.append_content') as append,
+              patch('gdo.mira.module_mira.send_to_mira') as send):
+            await module_mira().on_message(message)
+        append.assert_not_called()
+        send.assert_not_called()
+
     async def test_registered_game_host_is_forwarded_without_address(self):
         server = MagicMock()
         server.gdo_val.return_value = 'irc'
@@ -69,7 +82,8 @@ class WebsocketEventTest(unittest.IsolatedAsyncioTestCase):
                                   _env_user=author, _message='$ping',
                                   get_trigger=lambda: '$')
         mira = module_mira()
-        with patch.object(mira, 'is_user_enabled', return_value=True), \
+        with patch('gdo.mira.module_mira.websocket_ai_allowed', return_value=True), \
+             patch.object(mira, 'is_user_enabled', return_value=True), \
              patch.object(mira, 'is_mirrored_inbound', return_value=False), \
              patch.object(mira, 'websocket_commentary_requested', return_value=True), \
              patch.object(mira, 'is_shadowlamb_reply', return_value=False), \

@@ -5,6 +5,7 @@ from gdo.core.GDT_RestOfText import GDT_RestOfText
 from gdo.form.GDT_Form import GDT_Form
 from gdo.form.MethodForm import MethodForm
 from gdo.mira.GDO_MiraFAQ import GDO_MiraFAQ
+from gdo.mira.util import websocket_ai_allowed
 from gdo.ui.GDT_Panel import GDT_Panel
 
 
@@ -20,6 +21,8 @@ class ask_mira(MethodForm):
         super().gdo_create_form(form)
 
     def form_submitted(self) -> GDT:
+        if not websocket_ai_allowed(self._env_server, getattr(self, '_message', None)):
+            return self.err('err_ws_mira_ai_disabled')
         entry = GDO_MiraFAQ.blank({'mf_question': self.param_value('question')}).insert()
         args = ('mira.ipc_faq', [entry.get_id()])
         if Application.db().is_in_transaction():

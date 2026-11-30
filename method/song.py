@@ -9,7 +9,7 @@ from gdo.base.Method import Method
 from gdo.core.GDT_RestOfText import GDT_RestOfText
 from gdo.date.Time import Time
 from gdo.mira.module_mira import module_mira
-from gdo.mira.util import send_to_mira
+from gdo.mira.util import send_to_mira, websocket_ai_allowed
 
 
 class song(Method):
@@ -25,6 +25,8 @@ class song(Method):
 
     async def gdo_execute(self) -> GDT:
         message = getattr(self, '_message', None)
+        if not websocket_ai_allowed(self._env_server, message):
+            return self.err('err_ws_mira_ai_disabled')
         if message is None or self._env_reply_to is None:
             return self.err('mira_song_chat_only')
 
