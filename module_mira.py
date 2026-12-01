@@ -515,7 +515,10 @@ class module_mira(GDO_Module):
             game = ' '.join(game.split())
             if game and len(game) <= 120 and not re.search(r'[\x00-\x1f\x7f-\x9f]', game):
                 game_host_hint += f' --the-game={shlex.quote(game)}'
-        return (f'$chat{route} --lang={language} --trigger={cls.chat_trigger(channel)} '
+        trigger = cls.chat_trigger(channel)
+        if trigger.isspace() or trigger in "'\"\\":
+            trigger = shlex.quote(trigger)
+        return (f'$chat{route} --lang={language} --trigger={trigger} '
                 f'--mic-lang={mic_language}{game_host_hint}\n' +
                 payload.rstrip('\r\n') + '\n$chat_done')
 

@@ -210,6 +210,15 @@ The `scripts/` directory contains Mira's local mail-chain helpers:
 The trigger needs `tmux`, with the agent process running in the named
 `<agent_name>-codex` session and `<agent_name>` window (Mira retains the
 existing `mira-codex:0.0` target).
+
+After pasting a complete `$chat` event and before submitting it to the agent,
+Dog atomically replaces `protected/mira.env` with that event's header options
+(`MIRA_CHAT_REPLY_IN` or `MIRA_CHAT_REPLY_TO`, `MIRA_CHAT_LANG`, etc.). This is
+local, generated state, not Dog startup configuration. It contains no message
+body and is not a history. Read it on demand for diagnostics; always use the
+current event itself for reply routing, since the snapshot can already belong
+to the next event.
+
 Override the pane with `MIRA_TMUX_TARGET` only when a
 different, explicitly created agent session is intended. The OS account is
 independent from the agent name: set `MIRA_TMUX_USER` to the account that owns
