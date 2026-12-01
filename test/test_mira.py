@@ -33,6 +33,23 @@ class GoalbeatTest(unittest.IsolatedAsyncioTestCase):
         names = [cmd[cmd.index('-b') + 1] for cmd in loads]
         self.assertEqual(2, len(set(names)))
         self.assertEqual(names, [cmd[cmd.index('-b') + 1] for cmd in deletes])
+        pastes = [call for call in run.call_args_list if 'paste-buffer' in call.args[0]]
+        self.assertTrue(all(call.kwargs['stderr'] == subprocess.PIPE for call in pastes))
+
+    async def test_join_notification_logs_tmux_failure_without_traceback(self):
+        mira = module_mira()
+        error = subprocess.CalledProcessError(1, ['tmux', 'paste-buffer'], stderr="can't find pane")
+        with patch.object(mira, 'heartbeat_enabled', return_value=True), \
+             patch.object(mira, 'chatjoin_event', return_value='join payload'), \
+             patch.object(mira, 'with_liveshow_state', side_effect=lambda event: event), \
+             patch('gdo.mira.module_mira.send_to_mira', side_effect=error), \
+             patch('gdo.mira.module_mira.Logger.debug') as debug, \
+             patch('gdo.mira.module_mira.Logger.exception') as exception:
+            await mira.on_user_joined_channel(MagicMock(), MagicMock())
+        debug.assert_called_once()
+        self.assertIn("can't find pane", debug.call_args.args[0])
+        self.assertNotIn('join payload', debug.call_args.args[0])
+        exception.assert_not_called()
 
     async def test_failed_delivery_is_reported(self):
         mira = module_mira()

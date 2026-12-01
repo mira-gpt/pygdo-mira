@@ -170,7 +170,8 @@ def send_to_mira(text: str, *, submit: bool = True, target: str | None = None, i
     buffer_name = f'mira-delivery-{uuid.uuid4().hex}'
     subprocess.run(tmux_command() + ['load-buffer', '-b', buffer_name, '-'], input=payload, text=True, check=True)
     try:
-        subprocess.run(tmux_command() + ['paste-buffer', '-t', destination, '-b', buffer_name, '-p'], check=True)
+        subprocess.run(tmux_command() + ['paste-buffer', '-t', destination, '-b', buffer_name, '-p'],
+                       check=True, stderr=subprocess.PIPE, text=True, errors='replace')
     finally:
         subprocess.run(tmux_command() + ['delete-buffer', '-b', buffer_name], check=False)
 

@@ -3,6 +3,7 @@ from __future__ import annotations
 import asyncio
 import re
 import shlex
+from subprocess import CalledProcessError
 from pathlib import Path
 from urllib.parse import quote
 
@@ -297,6 +298,10 @@ class module_mira(GDO_Module):
             return
         try:
             send_to_mira(self.with_liveshow_state(self.chatjoin_event(channel, user)))
+        except CalledProcessError as error:
+            detail = (error.stderr or '').strip()[:240]
+            Logger.debug(f'Mira join notification: tmux exited {error.returncode}'
+                         + (f' ({detail!r})' if detail else ''))
         except Exception as error:
             Logger.exception(error)
 
