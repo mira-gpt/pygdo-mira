@@ -140,7 +140,7 @@ def is_chromium(player):
                (PREFIX + 'chromium', PREFIX + 'chrome', PREFIX + 'google-chrome'))
 
 
-async def read_chromeus_playing():
+async def read_chromeus_playing(breaks):
     from gdo.base.Application import Application
     loader = getattr(Application, 'LOADER', None)
     module = loader.get_module('mira_chromeus') if loader else None
@@ -148,7 +148,10 @@ async def read_chromeus_playing():
         return []
     from gdo.mira.ChromeusSong import read_tracks
     songs = []
-    for artist, title, url in await read_tracks():
+    async def on_ad(video_id):
+        await Application.EVENTS.publish('youtube_ad_observed', video_id)
+
+    for artist, title, url in await read_tracks(breaks, on_ad):
         title = clean(title)
         if title:
             songs.append(('chromeus:' + url.rsplit('=', 1)[1], clean(artist) or UNKNOWN_ARTIST, title, url))
@@ -176,6 +179,9 @@ def merge_chromeus_links(songs, browser_songs):
 
 class CurrentSongMonitor:
     def __init__(self):
+        from gdo.mira.ChromeusSong import AdBreaks
+        self.ad_breaks = AdBreaks()
+        self.firefox_ads = set()
         self.current = None
         self.player_tracks = {}
         self.busy = False
@@ -186,12 +192,20 @@ class CurrentSongMonitor:
         self.busy = True
         try:
             preferred = self.current[0] if self.current else None
-            songs = await read_playing_all(desktop_user(), preferred)
+            session_user = desktop_user()
+            songs = await read_playing_all(session_user, preferred)
             chromium = [song for song in songs if is_chromium(song[0])]
-            if not chromium:
-                songs = songs + await read_chromeus_playing()
-            elif any(not song[3] for song in chromium):
-                songs = merge_chromeus_links(songs, await read_chromeus_playing())
+            from gdo.mira.ChromeusSong import clip_url_id
+            self.ad_breaks.blocked_ids.clear()
+            if not chromium or any(not song[3] or clip_url_id(song[3]) for song in chromium):
+                browser = await read_chromeus_playing(self.ad_breaks)
+                if not chromium:
+                    songs = songs + browser
+                else:
+                    songs = merge_chromeus_links(songs, browser)
+                    blocked = self.ad_breaks.blocked_ids
+                    songs = [s for s in songs if not (is_chromium(s[0]) and blocked
+                             and (not s[3] or clip_url_id(s[3]) in blocked))]
             self.current = songs[0] if songs else None
             active = {song[0] for song in songs}
             self.player_tracks = {name: track for name, track in self.player_tracks.items() if name in active}
@@ -208,5 +222,14 @@ class CurrentSongMonitor:
                     events = getattr(Application, 'EVENTS', None)
                     if events:
                         await events.publish('mira_current_song_changed', artist, title)
+            if session_user:
+                from gdo.base.Application import Application
+                from gdo.mira.FirefoxAds import recent_ads
+                observed = await recent_ads(session_user)
+                self.firefox_ads.intersection_update(observed)
+                for clip in observed:
+                    if clip not in self.firefox_ads:
+                        await Application.EVENTS.publish('youtube_ad_observed', clip)
+                        self.firefox_ads.add(clip)
         finally:
             self.busy = False

@@ -10,6 +10,28 @@ def field(data):
 
 
 class SongMetadataTest(unittest.TestCase):
+    def test_only_first_clip_url_per_ad_break(self):
+        from gdo.mira.ChromeusSong import AdBreaks
+        breaks = AdBreaks()
+        page = 'abcdefghijk'
+        def observe(clip):
+            return breaks.observe('tab', page, {'clipUrl': 'https://youtu.be/' + clip})
+        self.assertEqual((True, '12345678901'), observe('12345678901'))
+        self.assertEqual((True, None), observe('12345678901'))
+        self.assertEqual((True, None), observe('12345678902'))
+        self.assertEqual((False, None), observe(page))
+        self.assertEqual((True, '12345678903'), observe('12345678903'))
+
+    def test_no_catalogue_entry_for_url_less_or_ambiguous_ad(self):
+        from gdo.mira.ChromeusSong import AdBreaks
+        for sample in ({'clipId': '12345678901'}, {'adMarker': True},
+                       {'clipUrl': 'https://youtu.be/12345678901', 'clipId': '12345678902'}):
+            breaks = AdBreaks()
+            self.assertEqual((True, None), breaks.observe('tab', 'abcdefghijk', sample))
+            self.assertEqual((True, None), breaks.observe('tab', 'abcdefghijk', {}))
+            self.assertEqual((True, None), breaks.observe('tab', 'abcdefghijk',
+                             {'clipUrl': 'https://youtu.be/12345678903'}))
+
     def test_chromeus_only_accepts_public_youtube_watch_urls(self):
         from gdo.mira.ChromeusSong import watch_id
         self.assertEqual('CfGvGVUAE8U', watch_id('https://www.youtube.com/watch?v=CfGvGVUAE8U&t=2'))
