@@ -167,6 +167,24 @@ def write_chat_event_env(text: str, path: Path) -> None:
             temp.unlink(missing_ok=True)
 
 
+def send_repl_prompt(text: str) -> None:
+    """Submit an owner REPL prompt to the existing agent TUI, without chat wrapping."""
+    if not text.strip() or re.search(r'[\x00-\x08\x0b-\x1f\x7f]', text):
+        raise ValueError('Invalid terminal prompt')
+    command = tmux_command()
+    destination = tmux_target()
+    buffer_name = f'mira-repl-{uuid.uuid4().hex}'
+    subprocess.run(command + ['load-buffer', '-b', buffer_name, '-'],
+                   input=text, text=True, check=True, timeout=5)
+    try:
+        # Queue paste and Enter together, without clearing the editor or
+        # modifying the latest routed chat's metadata.
+        subprocess.run(command + ['paste-buffer', '-r', '-p', '-t', destination, '-b', buffer_name,
+                                  ';', 'send-keys', '-t', destination, 'Enter'], check=True, timeout=5)
+    finally:
+        subprocess.run(command + ['delete-buffer', '-b', buffer_name], check=False, timeout=5)
+
+
 def send_to_mira(text: str, *, submit: bool = True, target: str | None = None, interrupt: bool = True,
                  busy: bool | None = None) -> None:
     """Send literal text to the configured agent's visible tmux terminal.
