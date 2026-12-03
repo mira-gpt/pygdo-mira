@@ -12,6 +12,7 @@ import numpy as np
 import whisper
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
+from gdo.base.process_label import labeled_command
 from gdo.mira.util import send_to_mira
 
 RATE = 16000
@@ -55,9 +56,9 @@ def main():
         raise SystemExit('Local Whisper model is missing; no download was attempted.')
     model = whisper.load_model(str(model_file), device='cpu')
     command = ['sudo', '-n', '-u', 'gizmore', 'env', 'XDG_RUNTIME_DIR=/run/user/1000',
-               'ffmpeg', '-nostdin', '-hide_banner', '-loglevel', 'error',
+               *labeled_command(['ffmpeg', '-nostdin', '-hide_banner', '-loglevel', 'error',
                '-f', 'pulse', '-i', args.source, '-ac', '1', '-ar', str(RATE),
-               '-f', 's16le', 'pipe:1']
+               '-f', 's16le', 'pipe:1'], 'dog-mic-stream', 'mira-whisper-microphone-stream')]
     capture = subprocess.Popen(command, stdout=subprocess.PIPE)
     stopped = threading.Event()
     pending = queue.Queue(maxsize=2)
