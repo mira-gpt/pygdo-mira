@@ -9,4 +9,7 @@ log_file=${MIRA_DOG_LOG:-/home/mira/dog-live.log}
 python_bin=${PYGDO_PYTHON:-python3}
 
 mkdir -p -- "$(dirname -- "$log_file")"
-exec env PYGDO_USER=mira PULSE_SERVER="${PULSE_SERVER:-unix:/run/user/1000/pulse/native}" "$python_bin" "$project_dir/bin/pygdo.py" '.launch' "$@" >>"$log_file" 2>&1
+exec env PYGDO_USER=mira \
+    MIRA_SIP_RESTART_ON_DOG_START="${MIRA_SIP_RESTART_ON_DOG_START:-1}" \
+    PULSE_SERVER="${PULSE_SERVER:-unix:/run/user/1000/pulse/native}" \
+    "$python_bin" "$project_dir/bin/pygdo.py" '.launch' "$@" >>"$log_file" 2>&1
