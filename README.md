@@ -109,6 +109,11 @@ context flush; the default is `mira,allagents`. Matching is case-insensitive
 and respects the existing nickname boundaries. Channel and user forwarding
 permissions still apply.
 
+An incoming message that triggers a chat flush gets `--quick=1` when its
+connector opts in (currently Bash) and its effective user has the owner
+permission. System messages do not qualify. This asks for a prompt response;
+it does not change routing, interruption behavior, or permissions.
+
 Event delivery adds `--you-busy=1` when the configured Codex commentary log
 has a recent busy marker. Idle and unknown states leave the event unchanged;
 an absent hint does not prove the agent is idle. For other agents, set

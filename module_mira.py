@@ -488,9 +488,19 @@ class module_mira(GDO_Module):
             pass
         return 'unknown'
 
+    @staticmethod
+    def is_quick_chat(server, author: GDO_User) -> bool:
+        if server is None:
+            return False
+        quick_connector = getattr(server.get_connector(), 'gdo_is_quick_connector', None)
+        if quick_connector is None or not quick_connector():
+            return False
+        owner = author.get_effective_user()
+        return not author.is_system() and not owner.is_system() and owner.has_permission('owner')
+
     @classmethod
     def chat_event(cls, channel, payload: str, author=None, *, game_host: bool = False,
-                   game: str | None = None) -> str:
+                   game: str | None = None, quick: bool = False) -> str:
         """Wrap routed context with an explicit, complete chat envelope."""
         language = cls.chat_language(channel)
         mic_language = cls.microphone_language()
@@ -518,7 +528,8 @@ class module_mira(GDO_Module):
         trigger = cls.chat_trigger(channel)
         if trigger.isspace() or trigger in "'\"\\":
             trigger = shlex.quote(trigger)
-        return (f'$chat{route} --lang={language} --trigger={trigger} '
+        quick_hint = ' --quick=1' if quick else ''
+        return (f'$chat{route}{quick_hint} --lang={language} --trigger={trigger} '
                 f'--mic-lang={mic_language}{game_host_hint}\n' +
                 payload.rstrip('\r\n') + '\n$chat_done')
 
@@ -671,7 +682,7 @@ class module_mira(GDO_Module):
                 return
             try:
                 event = self.chat_event(channel, payload, author, game_host=game_host,
-                                        game=game)
+                                        game=game, quick=self.is_quick_chat(message._env_server, author))
                 if comment_command:
                     event = event.replace('$chat ', '$chat --comment-command=1 ', 1)
                 send_to_mira(self.with_liveshow_state(event))

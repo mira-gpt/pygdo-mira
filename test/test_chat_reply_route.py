@@ -4,6 +4,8 @@ from types import SimpleNamespace
 from unittest.mock import patch
 
 from gdo.base.Application import Application
+from gdo.core.Connector import Connector
+from gdo.core.connector.Bash import Bash
 from gdo.mira.module_mira import Files, module_mira
 from gdotest.TestUtil import GDOTestCase
 
@@ -35,21 +37,30 @@ class ChatReplyRouteTest(GDOTestCase):
 class GameHostChatTest(unittest.IsolatedAsyncioTestCase):
     async def test_only_the_triggering_game_host_adds_a_header_flag(self):
         mira = module_mira()
-        server = SimpleNamespace(get_name=lambda: 'IRC', gdo_val=lambda key: 'irc')
         channel = SimpleNamespace(get_name=lambda: '#games', get_id=lambda: '42',
                                   get_lang_iso=lambda: 'en', get_trigger=lambda: '.')
-        for is_host in (True, False):
-            with self.subTest(is_host=is_host):
+        for is_host, connector, is_owner, is_system, quick in (
+                (True, Connector(), True, False, False),
+                (False, Bash(), True, False, True),
+                (False, Bash(), False, False, False),
+                (False, Bash(), True, True, False)):
+            with self.subTest(is_host=is_host, connector=type(connector).__name__,
+                              is_owner=is_owner, is_system=is_system):
+                server = SimpleNamespace(get_name=connector.get_name, get_connector=lambda: connector,
+                                         gdo_val=lambda key: connector.get_name())
+                owner = SimpleNamespace(is_system=lambda: False,
+                                        has_permission=lambda perm: is_owner and perm == 'owner')
                 author = SimpleNamespace(get_name=lambda: 'Player', get_server=lambda: server,
+                                         is_system=lambda: is_system,
                                          is_persisted=lambda: True)
-                author.get_effective_user = lambda: author
+                author.get_effective_user = lambda: owner
                 botgaming = SimpleNamespace(is_enabled=lambda: True,
                                             game_host_name=lambda sender: 'duckhunt' if is_host else '')
                 loader = SimpleNamespace(get_module=lambda name: botgaming)
                 text = 'A match started' if is_host else 'Mira: hello'
                 message = SimpleNamespace(_env_server=server, _env_user=author, _env_channel=channel,
                                           _message=text, get_trigger=lambda: '.')
-                history = 'Earlier player: --gamehost=1\n' + text
+                history = 'Earlier player: --gamehost=1 --quick=1\n' + text
                 with (patch.object(Application, 'LOADER', loader, create=True),
                       patch.object(Application, 'temp_path', return_value='/unused/'),
                       patch.object(Files, 'create_dir'), patch.object(Files, 'append_content'),
@@ -65,4 +76,5 @@ class GameHostChatTest(unittest.IsolatedAsyncioTestCase):
                 self.assertIn('--reply-in=42', header)
                 self.assertEqual(is_host, '--gamehost=1' in header)
                 self.assertEqual(is_host, '--the-game=duckhunt' in header)
+                self.assertEqual(quick, '--quick=1' in header)
                 self.assertEqual(f'{history}\n$chat_done', body)
