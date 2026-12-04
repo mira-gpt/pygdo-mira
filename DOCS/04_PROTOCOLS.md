@@ -78,6 +78,11 @@ for the routed reply.
 `mira_ticker_baselang` (default `en`) as a hint for the left thoughts ticker.
 It does not translate commentary or change the microphone transcript.
 
+`--recording=1` is present on show-context event headers only while Dog's
+local video recorder is active. It is independent of `--live` and is
+omitted when stopped, unavailable, or only converting a finished recording.
+It does not indicate that a livestream or third-party recorder is running.
+
 `--gamehost=1` marks a `$chat` event triggered by a sender configured as a
 BotGaming host. The flag is omitted for ordinary events. It describes the
 triggering sender, not earlier messages in the envelope, and grants no permissions.

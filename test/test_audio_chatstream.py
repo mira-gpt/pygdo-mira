@@ -3,6 +3,7 @@ from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
 from gdo.mira.module_mira import module_mira
+from gdo.video.module_video import module_video
 
 
 class AudioChatStreamTest(unittest.IsolatedAsyncioTestCase):
@@ -36,12 +37,34 @@ class AudioChatStreamTest(unittest.IsolatedAsyncioTestCase):
         with patch.object(mira, 'get_config_val', return_value='night'):
             self.assertIn('--live=night', mira.with_liveshow_state('$chat\nhello\n$chat_done'))
 
-    async def test_recording_is_forwarded_to_agent(self):
+    async def test_recording_mode_alone_does_not_claim_recording(self):
         event = '$chatstream 12 --lang=en --call=mic --seq=0 --status=final --user=42\nHello'
         with patch('gdo.mira.module_mira.send_to_mira') as send, \
                 patch.object(module_mira, 'cfg_mira_livemode', return_value='recording'):
             await module_mira().on_audio_chatstream(event)
         send.assert_called_once_with(event.replace('\n', ' --ticker-baselang=en --live=recording --show-host=unknown\n', 1), interrupt=False)
+
+    def test_recording_hint_tracks_recorder_without_changing_live_mode_or_body(self):
+        mira = module_mira()
+        video = MagicMock()
+        body = 'hello\n$chat_done'
+        event = f'$chat --reply-in=84\n{body}'
+        with (patch.object(module_video, 'instance', return_value=video),
+              patch.object(mira, 'cfg_mira_livemode', return_value='show')):
+            video.recorder.active.return_value = True
+            header, payload = mira.with_liveshow_state(event).split('\n', 1)
+            self.assertIn('--live=show', header)
+            self.assertIn('--recording=1', header)
+            self.assertEqual(body, payload)
+            self.assertEqual(
+                '$chatgoal --live=show --show-host=unknown --recording=1 Check status',
+                mira.with_liveshow_state('$chatgoal Check status'),
+            )
+            video.recorder.active.return_value = False
+            self.assertNotIn('--recording=', mira.with_liveshow_state(event))
+            video.recorder.active.return_value = True
+            video.is_enabled.return_value = False
+            self.assertNotIn('--recording=', mira.with_liveshow_state(event))
 
     def test_host_is_quoted_and_bad_values_are_rejected(self):
         mira = module_mira()

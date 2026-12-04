@@ -200,8 +200,19 @@ class module_mira(GDO_Module):
     async def on_audio_chatstream(self, event: str):
         await asyncio.to_thread(send_to_mira, self.with_liveshow_state(event), interrupt=False)
 
+    @staticmethod
+    def recording_active() -> bool:
+        """Check the local recorder, independently of the configured live mode."""
+        try:
+            from gdo.video.module_video import module_video
+            video = module_video.instance()
+            recorder = getattr(video, 'recorder', None) if video and video.is_enabled() else None
+            return recorder is not None and recorder.active()
+        except (AttributeError, OSError, RuntimeError):
+            return False
+
     def with_liveshow_state(self, event: str) -> str:
-        """Add the configured show-mode flag, not a claim that streaming works."""
+        """Add show context and, when active, the local recording hint."""
         try:
             state = self.cfg_mira_livemode()
         except Exception:
@@ -219,8 +230,11 @@ class module_mira(GDO_Module):
                 newline = '\n' if line.endswith('\n') else ''
                 text = line.rstrip('\n')
                 event_type = match[1]
+                context = f' --live={state} --show-host={shlex.quote(host)}'
+                if self.recording_active():
+                    context += ' --recording=1'
                 if text.startswith('$chatgoal '):
-                    lines[i] = f'$chatgoal --live={state} --show-host={shlex.quote(host)} {text[len("$chatgoal "):]}{newline}'
+                    lines[i] = f'$chatgoal{context} {text[len("$chatgoal "):]}{newline}'
                 else:
                     if event_type in ('chat', 'heartbeat') and not re.search(r'(?:^|\s)--mic-lang=', text):
                         text += f' --mic-lang={self.microphone_language()}'
@@ -232,7 +246,7 @@ class module_mira(GDO_Module):
                         if not isinstance(base, str) or not re.fullmatch(r'[a-z]{2,3}', base):
                             base = 'en'
                         text += f' --ticker-baselang={base}'
-                    lines[i] = f'{text} --live={state} --show-host={shlex.quote(host)}{newline}'
+                    lines[i] = f'{text}{context}{newline}'
                 break
         return ''.join(lines)
 
