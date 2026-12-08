@@ -38,6 +38,8 @@ if TYPE_CHECKING:
 # Default address retained for callers that need the conventional Mira name.
 MIRA_ADDRESS = re.compile(r'(?<![a-z])mira(?![a-z])', re.IGNORECASE)
 CHAT_CONTEXT_MAX_BYTES = 7_770
+CHATJOIN_BATCH_DELAY = 0.5
+CHATJOIN_BATCH_MAX = 48
 SHADOWLAMB_POLL_DELAY = 0.25
 HEALTH_DELAY = 30
 HEARTBEAT_CHECK_DELAY = 1
@@ -54,6 +56,10 @@ class module_mira(GDO_Module):
     HEARTBEAT_ACTIVITY: dict[str, tuple] = {}
     HEARTBEAT_SENT: set[str] = set()
     INBOUND_CONTEXT: dict[tuple[str, str, str], tuple[str, float]] = {}
+
+    def __init__(self):
+        super().__init__()
+        self._chatjoin_batches = {}
 
     ##########
     # Module #
@@ -315,10 +321,34 @@ class module_mira(GDO_Module):
         public-chat input by itself.  Reuse the heartbeat opt-in so inactive
         channels neither wake Mira nor disclose their member changes.
         """
-        if not self.heartbeat_enabled(channel):
-            return
         try:
-            send_to_mira(self.with_liveshow_state(self.chatjoin_event(channel, user)))
+            if not self.heartbeat_enabled(channel):
+                return
+            channel_id = channel.get_id()
+            header, _, line = self.chatjoin_event(channel, user).partition('\n')
+            if channel_id not in self._chatjoin_batches:
+                timer = asyncio.get_running_loop().call_later(
+                    CHATJOIN_BATCH_DELAY, self.flush_chatjoins, channel_id,
+                )
+                self._chatjoin_batches[channel_id] = (channel, header, [], timer)
+            _, _, entries, timer = self._chatjoin_batches[channel_id]
+            entries.append(line)
+            if len(entries) >= CHATJOIN_BATCH_MAX:
+                timer.cancel()
+                self.flush_chatjoins(channel_id)
+        except Exception as error:
+            Logger.exception(error)
+
+    def flush_chatjoins(self, channel_id):
+        pending = self._chatjoin_batches.pop(channel_id, None)
+        if pending is None:
+            return
+        channel, header, entries, timer = pending
+        timer.cancel()
+        try:
+            if self.heartbeat_enabled(channel):
+                payload = '\n'.join((header, *entries))
+                send_to_mira(self.with_liveshow_state(payload), interrupt=False)
         except CalledProcessError as error:
             detail = (error.stderr or '').strip()[:240]
             Logger.debug(f'Mira join notification: tmux exited {error.returncode}'

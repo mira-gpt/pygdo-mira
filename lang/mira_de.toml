@@ -1,4 +1,5 @@
 mt_mira_teams = "Teams"
+err_mira_11dbg_signing_key = "ElevenDBG-Lizenzen können nicht signiert werden. Bitte die lokale Schlüsselkonfiguration prüfen."
 mt_mira_team = "Team"
 md_mira_team = "Ein Team nach Namen anzeigen."
 team_name = "Team"

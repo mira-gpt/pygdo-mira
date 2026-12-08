@@ -1,3 +1,4 @@
+import asyncio
 import os
 import subprocess
 import tempfile
@@ -38,6 +39,7 @@ class GoalbeatTest(unittest.IsolatedAsyncioTestCase):
 
     async def test_join_notification_logs_tmux_failure_without_traceback(self):
         mira = module_mira()
+        channel = MagicMock()
         error = subprocess.CalledProcessError(1, ['tmux', 'paste-buffer'], stderr="can't find pane")
         with patch.object(mira, 'heartbeat_enabled', return_value=True), \
              patch.object(mira, 'chatjoin_event', return_value='join payload'), \
@@ -45,11 +47,39 @@ class GoalbeatTest(unittest.IsolatedAsyncioTestCase):
              patch('gdo.mira.module_mira.send_to_mira', side_effect=error), \
              patch('gdo.mira.module_mira.Logger.debug') as debug, \
              patch('gdo.mira.module_mira.Logger.exception') as exception:
-            await mira.on_user_joined_channel(MagicMock(), MagicMock())
+            await mira.on_user_joined_channel(MagicMock(), channel)
+            mira.flush_chatjoins(channel.get_id())
         debug.assert_called_once()
         self.assertIn("can't find pane", debug.call_args.args[0])
         self.assertNotIn('join payload', debug.call_args.args[0])
         exception.assert_not_called()
+
+    async def test_join_bursts_batch_per_channel_without_interrupting(self):
+        mira = module_mira()
+        first = SimpleNamespace(get_id=lambda: 53, get_lang_iso=lambda: 'en', get_trigger=lambda: '.')
+        second = SimpleNamespace(get_id=lambda: 84, get_lang_iso=lambda: 'de', get_trigger=lambda: '$')
+        server = SimpleNamespace(get_name=lambda: 'euirc')
+        alice = SimpleNamespace(get_name=lambda: 'Alice', get_server=lambda: server)
+        bob = SimpleNamespace(get_name=lambda: 'Bob', get_server=lambda: server)
+        with patch.object(mira, 'heartbeat_enabled', return_value=True), \
+             patch.object(mira, 'with_liveshow_state', side_effect=lambda event: event), \
+             patch('gdo.mira.module_mira.CHATJOIN_BATCH_DELAY', 0), \
+             patch('gdo.mira.module_mira.send_to_mira') as send:
+            await mira.on_user_joined_channel(alice, first)
+            await mira.on_user_joined_channel(alice, second)
+            await mira.on_user_joined_channel(bob, first)
+            send.assert_not_called()
+            await asyncio.sleep(0)
+            await asyncio.sleep(0)
+            self.assertEqual(2, send.call_count)
+        [first_call, second_call] = send.call_args_list
+        header, alice_line, bob_line = first_call.args[0].splitlines()
+        self.assertEqual('$chatjoin #53 --lang=en --trigger=.', header)
+        self.assertTrue(alice_line.endswith('#53 Alice{euirc} joined'))
+        self.assertTrue(bob_line.endswith('#53 Bob{euirc} joined'))
+        self.assertEqual({'interrupt': False}, first_call.kwargs)
+        self.assertTrue(second_call.args[0].startswith('$chatjoin #84 --lang=de --trigger=$\n'))
+        self.assertNotIn('Bob', second_call.args[0])
 
     async def test_failed_delivery_is_reported(self):
         mira = module_mira()
@@ -262,7 +292,7 @@ class module_mira_Test(GDOTestCase):
 
     async def test_05bc_chatjoin_requires_the_heartbeat_opt_in(self):
         mira = module_mira.instance()
-        channel = SimpleNamespace()
+        channel = SimpleNamespace(get_id=lambda: 53)
         user = SimpleNamespace()
         with patch.object(mira, 'heartbeat_enabled', return_value=False), \
              patch('gdo.mira.module_mira.send_to_mira') as send:
@@ -270,10 +300,13 @@ class module_mira_Test(GDOTestCase):
         send.assert_not_called()
 
         with patch.object(mira, 'heartbeat_enabled', return_value=True), \
-             patch.object(mira, 'chatjoin_event', return_value='$chatjoin #53 --lang=en'), \
+             patch.object(mira, 'chatjoin_event', return_value='$chatjoin #53 --lang=en\njoin'), \
+             patch.object(mira, 'with_liveshow_state', side_effect=lambda event: event), \
              patch('gdo.mira.module_mira.send_to_mira') as send:
             await mira.on_user_joined_channel(user, channel)
-        send.assert_called_once_with('$chatjoin #53 --lang=en')
+            self.assertFalse(send.called)
+            mira.flush_chatjoins(53)
+        send.assert_called_once_with('$chatjoin #53 --lang=en\njoin', interrupt=False)
 
     def test_05c_ibdes_keeps_the_incoming_reply_connector(self):
         effective = SimpleNamespace(name='gizmore-web')
