@@ -1,9 +1,9 @@
-"""Submit a user-attributed message to the live microphone ticker."""
+"""Submit a user-attributed message to the live tickers and speech queue."""
 from gdo.base.Method import Method
 from gdo.core.GDT_RestOfText import GDT_RestOfText
 from gdo.mira.BtxPricing import btx_price
+from gdo.mira.method.ipc_btx import queue_btx
 from gdo.mira.module_mira import module_mira
-from gdo.video.method.mic_ticker import queue_ticker
 
 
 class btx(Method):
@@ -35,7 +35,7 @@ class btx(Method):
             if not self.has_price_permission(self._env_user):
                 return self.empty()
             name = ''.join(c for c in self._env_user.get_name() if c.isprintable())[:50]
-            queue_ticker(f'{name}: {text}', repeats=2)
+            queue_btx(name, text)
             return self.reply('mira_btx_queued', (str(price),))
         except (ValueError, RuntimeError, OSError) as error:
             return self.err('mira_btx_error', (str(error),))
