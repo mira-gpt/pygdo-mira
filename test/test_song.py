@@ -39,12 +39,13 @@ class SongTest(unittest.IsolatedAsyncioTestCase):
 
     async def test_forwards_once_preserving_source_and_original_line(self):
         author = SimpleNamespace(get_id=lambda: '17', get_name=lambda: 'Pilot',
+                                 get_displayname=lambda: 'The Pilot',
                                  get_server=lambda: SimpleNamespace(get_name=lambda: 'Telegram'))
         original = 'mira.song  R&B && $(echo ignored)  "Live" '
         for channel, route, trigger in (
                 (None, '--reply-to=17', '$'),
                 (SimpleNamespace(get_id=lambda: '84', get_lang_iso=lambda: 'de',
-                                 get_trigger=lambda: '.'), '--reply-in=84', '.')):
+                                 get_trigger=lambda: '.', render_name=lambda: 'Radio Chat'), '--reply-in=84', '.')):
             with self.subTest(route=route):
                 method = song().env_reply_to(author).env_channel(channel)
                 method._message = SimpleNamespace(get_trigger=lambda: trigger, _message=original)
@@ -61,6 +62,8 @@ class SongTest(unittest.IsolatedAsyncioTestCase):
                 send.assert_called_once()
                 header, body, end = send.call_args.args[0].splitlines()
                 self.assertIn(route, shlex.split(header))
+                self.assertIn('--chan-name=Radio Chat' if channel else '--user-name=The Pilot',
+                              shlex.split(header))
                 self.assertIn(f'--music-folder={folder}', shlex.split(header))
                 self.assertTrue(body.endswith(f'Pilot{{Telegram}} $chatcmd mira.song {trigger}{original}'))
                 self.assertEqual('$chat_done', end)

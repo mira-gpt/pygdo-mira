@@ -55,9 +55,16 @@ When a routed message addresses Mira, the private local hand-off starts with a
 language hint derived from `GDO_Channel.chan_language`:
 
 ```text
-$chat --lang=de
+$chat --reply-in=53 --chan-name='The Pond' --lang=de
 2026-09-16 12:00:00.000000 #53 gizmore{rizon} mira, hallo
+$chat_done
 ```
+
+`--chan-name` is the channel's display name, quoted as one header argument.
+It is a label, not a reply target or proof of broadcast consent. Replies
+still use `--reply-in`. Private conversations carry `--user-name` instead:
+the display name of the sender who triggered the event, not of anyone in
+the preceding transcript. Private replies still use `--reply-to`.
 
 `--lang` is a lower-case language code and defaults to `en` when no channel
 is available or its setting is invalid. In show or recording mode, a channel

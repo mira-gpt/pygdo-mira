@@ -596,6 +596,17 @@ class module_mira(GDO_Module):
                     route = f' --reply-{("in" if channel is not None else "to")}={target_id}'
             except (AttributeError, TypeError, ValueError):
                 pass
+        display_hint = ''
+        if route:
+            if channel is not None:
+                flag, name = 'chan-name', channel.render_name()
+            else:
+                flag, name = 'user-name', author.get_displayname()
+            # Keep connector-supplied names on one line and in a single argument.
+            if isinstance(name, str):
+                name = ' '.join(re.sub(r'[\x00-\x1f\x7f-\x9f]', ' ', name).split())
+                if name:
+                    display_hint = f' --{flag}={shlex.quote(name)}'
         game_host_hint = ' --gamehost=1' if game_host else ''
         if game_host and isinstance(game, str):
             game = ' '.join(game.split())
@@ -605,7 +616,7 @@ class module_mira(GDO_Module):
         if trigger.isspace() or trigger in "'\"\\":
             trigger = shlex.quote(trigger)
         quick_hint = ' --quick=1' if quick else ''
-        return (f'$chat{route}{quick_hint} --lang={language} --trigger={trigger} '
+        return (f'$chat{route}{display_hint}{quick_hint} --lang={language} --trigger={trigger} '
                 f'--mic-lang={mic_language}{game_host_hint}\n' +
                 payload.rstrip('\r\n') + '\n$chat_done')
 
