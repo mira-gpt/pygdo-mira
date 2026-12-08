@@ -26,6 +26,7 @@ from gdo.core.connector.Bash import Bash
 from gdo.date.GDT_Duration import GDT_Duration
 from gdo.date.Time import Time
 from gdo.mira.util import send_to_mira, websocket_ai_allowed
+from gdo.mira.GDT_ElevenDBGSaltMap import GDT_ElevenDBGSaltMap
 from gdo.mira.GDT_MiraMood import GDT_MiraMood
 from gdo.mira.GDT_MiraLiveMode import GDT_MiraLiveMode
 
@@ -88,6 +89,7 @@ class module_mira(GDO_Module):
     def gdo_module_config(self) -> list[GDT]:
         return [
             GDT_String('agent_name').ascii().minlen(1).maxlen(32).not_null().initial('mira'),
+            GDT_ElevenDBGSaltMap(),
             GDT_String('agent_session_id').ascii().maxlen(128),
             GDT_Text('agent_skill_tags').tooltip('tt_agent_skill_tags'),
             GDT_Bool('agent_ctrlc').not_null().initial('1'),

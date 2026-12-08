@@ -1,5 +1,8 @@
 mt_mira_teams = "Teams"
 err_mira_11dbg_signing_key = "ElevenDBG-Lizenzen können nicht signiert werden. Bitte die lokale Schlüsselkonfiguration prüfen."
+err_mira_11dbg_keys = "Bitte ein JSON-Objekt mit Release-Versionen und nichtleeren, druckbaren ASCII-Salts eingeben."
+err_mira_11dbg_unknown_version = "Für dieses ElevenDBG-Release ist kein Lizenz-Salt konfiguriert."
+tt_mira_11dbg_keys = "ElevenDBG-Release-Versionen und ihre Lizenz-Salts als JSON-Objekt."
 mt_mira_team = "Team"
 md_mira_team = "Ein Team nach Namen anzeigen."
 team_name = "Team"

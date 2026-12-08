@@ -1,5 +1,8 @@
 module_mira = "Mira"
 err_mira_11dbg_signing_key = "ElevenDBG signing is unavailable. Check the local signing key configuration."
+err_mira_11dbg_keys = "Enter a JSON object mapping release versions to non-empty printable ASCII salts."
+err_mira_11dbg_unknown_version = "No ElevenDBG license salt is configured for this release."
+tt_mira_11dbg_keys = "ElevenDBG release version to license salt mapping (JSON)."
 mt_mira_teams = "Teams"
 mt_mira_team = "Team"
 md_mira_team = "Show a team by name."
