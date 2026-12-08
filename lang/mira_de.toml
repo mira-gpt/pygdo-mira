@@ -1,4 +1,8 @@
 mt_mira_teams = "Teams"
+is_ignored_until = "Mira ignoriert bis (UTC)"
+tt_is_ignored_until = "Ab diesem Zeitpunkt empfängt Mira wieder Nachrichten. Leer lassen, um niemanden zu ignorieren."
+is_ignored_reason = "Grund fürs Ignorieren durch Mira"
+tt_is_ignored_reason = "Optionale interne Notiz fürs Team."
 err_mira_11dbg_signing_key = "ElevenDBG-Lizenzen können nicht signiert werden. Bitte die lokale Schlüsselkonfiguration prüfen."
 err_mira_11dbg_keys = "Bitte ein JSON-Objekt mit Release-Versionen und nichtleeren, druckbaren ASCII-Salts eingeben."
 err_mira_11dbg_unknown_version = "Für dieses ElevenDBG-Release ist kein Lizenz-Salt konfiguriert."

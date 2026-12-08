@@ -49,8 +49,10 @@ class GameHostChatTest(unittest.IsolatedAsyncioTestCase):
                 server = SimpleNamespace(get_name=connector.get_name, get_connector=lambda: connector,
                                          gdo_val=lambda key: connector.get_name())
                 owner = SimpleNamespace(is_system=lambda: False,
+                                        get_setting_val=lambda key: '',
                                         has_permission=lambda perm: is_owner and perm == 'owner')
                 author = SimpleNamespace(get_name=lambda: 'Player', get_server=lambda: server,
+                                         get_setting_val=lambda key: '',
                                          is_system=lambda: is_system,
                                          is_persisted=lambda: True)
                 author.get_effective_user = lambda: owner

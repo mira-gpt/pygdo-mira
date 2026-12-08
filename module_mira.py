@@ -3,6 +3,7 @@ from __future__ import annotations
 import asyncio
 import re
 import shlex
+from datetime import datetime, timezone
 from subprocess import CalledProcessError
 from pathlib import Path
 from urllib.parse import quote
@@ -24,6 +25,7 @@ from gdo.core.GDT_String import GDT_String
 from gdo.core.GDT_Text import GDT_Text
 from gdo.core.connector.Bash import Bash
 from gdo.date.GDT_Duration import GDT_Duration
+from gdo.date.GDT_DateTime import GDT_DateTime
 from gdo.date.Time import Time
 from gdo.mira.util import send_to_mira, websocket_ai_allowed
 from gdo.mira.GDT_ElevenDBGSaltMap import GDT_ElevenDBGSaltMap
@@ -149,6 +151,8 @@ class module_mira(GDO_Module):
         # channel interaction stays open for normal community use.
         return [
             GDT_Bool('mira_enabled').not_null().initial('1').hidden(),
+            GDT_DateTime('is_ignored_until').secret().hidden(),
+            GDT_Text('is_ignored_reason').maxlen(192).secret().hidden(),
         ]
 
     def gdo_user_settings(self) -> list[GDT]:
@@ -441,6 +445,25 @@ class module_mira(GDO_Module):
         """Whether this user permits their messages to reach Mira's context."""
         return bool(user.get_setting_value('mira_enabled'))
 
+    @staticmethod
+    def is_user_ignored(user: GDO_User) -> bool:
+        """Check the routed account and its linked account for an active ignore."""
+        effective = user.get_effective_user()
+        now = datetime.now(timezone.utc)
+        for account in (user,) if effective is user else (user, effective):
+            value = account.get_setting_val('is_ignored_until')
+            if not isinstance(value, str) or not value:
+                continue
+            try:
+                until = datetime.fromisoformat(value)
+            except ValueError:
+                continue
+            if until.tzinfo is None:
+                until = until.replace(tzinfo=timezone.utc)
+            if until > now:
+                return True
+        return False
+
     def recent_context(self, payload: str) -> str:
         cut = Application.TIME - self.cfg_context_max_age()
         lines = []
@@ -686,6 +709,8 @@ class module_mira(GDO_Module):
         author = self.ibdes_author(message, out_instead_of_in) or context_user
         if author is None:
             Logger.error('Ignoring Mira message without source or target user.')
+            return
+        if not out_instead_of_in and self.is_user_ignored(author):
             return
         immediate_notice = self.is_private_agent_notice(
             message, channel, author, out_instead_of_in)
