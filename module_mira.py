@@ -180,6 +180,13 @@ class module_mira(GDO_Module):
         Application.EVENTS.subscribe_times('user_joined_channel', self.on_user_joined_channel, 2_238_239_328)
         Application.EVENTS.subscribe_times('audio_chatstream', self.on_audio_chatstream, 2_238_239_328)
         self.subscribe('clear_cache', self.on_cc)
+        self.subscribe('mira_new_diary_entry', self.on_new_diary_entry)
+
+    def on_new_diary_entry(self, owner: int, entry: int, paragraph: int):
+        if not self.is_enabled() or self.cfg_agent_name() != 'mira':
+            return
+        from gdo.base.IPC import IPC
+        IPC.send_to_dog('mira.ipc_diary', [str(owner), str(entry), str(paragraph)])
 
     async def current_song_timer(self):
         if not Application.IS_DOG:
