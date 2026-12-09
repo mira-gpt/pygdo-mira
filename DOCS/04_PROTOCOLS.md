@@ -62,7 +62,9 @@ $chat_done
 
 `--chan-name` is the channel's display name, quoted as one header argument.
 It is a label, not a reply target or proof of broadcast consent. Replies
-still use `--reply-in`. Private conversations carry `--user-name` instead:
+still use `--reply-in`. Batched `$chatjoin #ID` events include the same
+`--chan-name` display label; their numeric channel ID remains the route.
+Private conversations carry `--user-name` instead:
 the display name of the sender who triggered the event, not of anyone in
 the preceding transcript. Private replies still use `--reply-to`.
 

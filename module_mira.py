@@ -574,6 +574,13 @@ class module_mira(GDO_Module):
         owner = author.get_effective_user()
         return not author.is_system() and not owner.is_system() and owner.has_permission('owner')
 
+    @staticmethod
+    def chat_display_hint(flag: str, name: str | None) -> str:
+        if not isinstance(name, str):
+            return ''
+        name = ' '.join(re.sub(r'[\x00-\x1f\x7f-\x9f]', ' ', name).split())
+        return f' --{flag}={shlex.quote(name)}' if name else ''
+
     @classmethod
     def chat_event(cls, channel, payload: str, author=None, *, game_host: bool = False,
                    game: str | None = None, quick: bool = False) -> str:
@@ -599,14 +606,9 @@ class module_mira(GDO_Module):
         display_hint = ''
         if route:
             if channel is not None:
-                flag, name = 'chan-name', channel.render_name()
+                display_hint = cls.chat_display_hint('chan-name', channel.render_name())
             else:
-                flag, name = 'user-name', author.get_displayname()
-            # Keep connector-supplied names on one line and in a single argument.
-            if isinstance(name, str):
-                name = ' '.join(re.sub(r'[\x00-\x1f\x7f-\x9f]', ' ', name).split())
-                if name:
-                    display_hint = f' --{flag}={shlex.quote(name)}'
+                display_hint = cls.chat_display_hint('user-name', author.get_displayname())
         game_host_hint = ' --gamehost=1' if game_host else ''
         if game_host and isinstance(game, str):
             game = ' '.join(game.split())
@@ -623,7 +625,8 @@ class module_mira(GDO_Module):
     @classmethod
     def chatjoin_event(cls, channel, user: GDO_User) -> str:
         """Describe one channel join without replaying the chat transcript."""
-        return (f'$chatjoin #{channel.get_id()} --lang={cls.chat_language(channel)} --trigger={cls.chat_trigger(channel)}\n'
+        display_hint = cls.chat_display_hint('chan-name', channel.render_name())
+        return (f'$chatjoin #{channel.get_id()}{display_hint} --lang={cls.chat_language(channel)} --trigger={cls.chat_trigger(channel)}\n'
                 f'{Time.get_date()} #{channel.get_id()} '
                 f'{user.get_name()}{{{user.get_server().get_name()}}} joined')
 

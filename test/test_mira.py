@@ -1,5 +1,6 @@
 import asyncio
 import os
+import shlex
 import subprocess
 import tempfile
 import unittest
@@ -56,8 +57,10 @@ class GoalbeatTest(unittest.IsolatedAsyncioTestCase):
 
     async def test_join_bursts_batch_per_channel_without_interrupting(self):
         mira = module_mira()
-        first = SimpleNamespace(get_id=lambda: 53, get_lang_iso=lambda: 'en', get_trigger=lambda: '.')
-        second = SimpleNamespace(get_id=lambda: 84, get_lang_iso=lambda: 'de', get_trigger=lambda: '$')
+        first = SimpleNamespace(get_id=lambda: 53, get_lang_iso=lambda: 'en', get_trigger=lambda: '.',
+                                render_name=lambda: "Duck's\nPond")
+        second = SimpleNamespace(get_id=lambda: 84, get_lang_iso=lambda: 'de', get_trigger=lambda: '$',
+                                 render_name=lambda: '#Teich')
         server = SimpleNamespace(get_name=lambda: 'euirc')
         alice = SimpleNamespace(get_name=lambda: 'Alice', get_server=lambda: server)
         bob = SimpleNamespace(get_name=lambda: 'Bob', get_server=lambda: server)
@@ -74,11 +77,12 @@ class GoalbeatTest(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(2, send.call_count)
         [first_call, second_call] = send.call_args_list
         header, alice_line, bob_line = first_call.args[0].splitlines()
-        self.assertEqual('$chatjoin #53 --lang=en --trigger=.', header)
+        self.assertEqual(['$chatjoin', '#53', "--chan-name=Duck's Pond", '--lang=en', '--trigger=.'],
+                         shlex.split(header))
         self.assertTrue(alice_line.endswith('#53 Alice{euirc} joined'))
         self.assertTrue(bob_line.endswith('#53 Bob{euirc} joined'))
         self.assertEqual({'interrupt': False}, first_call.kwargs)
-        self.assertTrue(second_call.args[0].startswith('$chatjoin #84 --lang=de --trigger=$\n'))
+        self.assertIn('--chan-name=#Teich', shlex.split(second_call.args[0].splitlines()[0]))
         self.assertNotIn('Bob', second_call.args[0])
 
     async def test_failed_delivery_is_reported(self):
@@ -282,14 +286,15 @@ class module_mira_Test(GDOTestCase):
         self.assertEqual(f'$heartbeat #{channel.get_id()} --lang=de\nhello', module_mira.heartbeat_event(channel, 'hello'))
 
     def test_05bb_chatjoin_identifies_the_channel_and_joining_user(self):
-        channel = SimpleNamespace(get_id=lambda: 53, get_lang_iso=lambda: 'en', get_trigger=lambda: '.')
+        channel = SimpleNamespace(get_id=lambda: 53, get_lang_iso=lambda: 'en', get_trigger=lambda: '.',
+                                  render_name=lambda: 'Pond')
         user = SimpleNamespace(
             get_name=lambda: 'gizmore',
             get_server=lambda: SimpleNamespace(get_name=lambda: 'euirc'),
         )
         with patch('gdo.mira.module_mira.Time.get_date', return_value='2026-10-28 18:13:00.000000'):
             self.assertEqual(
-                '$chatjoin #53 --lang=en --trigger=.\n'
+                '$chatjoin #53 --chan-name=Pond --lang=en --trigger=.\n'
                 '2026-10-28 18:13:00.000000 #53 gizmore{euirc} joined',
                 module_mira.chatjoin_event(channel, user),
             )
