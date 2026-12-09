@@ -25,6 +25,35 @@ from gdotest.TestUtil import cli_plug, reinstall_module, cli_gizmore, GDOTestCas
 
 
 class GoalbeatTest(unittest.IsolatedAsyncioTestCase):
+    async def test_livestream_join_is_a_standalone_show_event(self):
+        mira = module_mira()
+        user = MagicMock()
+        user.get_id.return_value = 42
+        user.get_displayname.return_value = "Duck's Friend\n"
+        user.is_system.return_value = False
+        with patch.object(Application, 'IS_DOG', True), \
+             patch.object(mira, 'cfg_mira_livemode', return_value='show') as mode, \
+             patch.object(mira, 'microphone_language', return_value='de'), \
+             patch.object(mira, 'recording_active', return_value=False), \
+             patch.object(mira, 'get_config_value', return_value=None), \
+             patch('gdo.mira.module_mira.GDO_User.table') as table, \
+             patch('gdo.mira.module_mira.send_to_mira') as send:
+            table.return_value.get_by_aid.return_value = user
+            await mira.on_livestream_join(42)
+            table.return_value.get_by_aid.assert_called_once_with('42')
+            self.assertEqual(
+                ['$chatjoin', '--event=livestream', "--user-name=Duck's Friend", '--reply-to=42',
+                 '--mic-lang=de', '--live=show', '--show-host=unknown'],
+                shlex.split(send.call_args.args[0]))
+            self.assertNotIn('\n', send.call_args.args[0])
+            self.assertEqual({'interrupt': False}, send.call_args.kwargs)
+            await mira.on_livestream_join(None)
+            self.assertNotIn('--reply-to=', send.call_args.args[0])
+            self.assertNotIn('--user-name=', send.call_args.args[0])
+            mode.return_value = 'off'
+            await mira.on_livestream_join(42)
+            self.assertEqual(2, send.call_count)
+
     def test_delivery_buffers_are_unique_and_cleaned_up(self):
         with patch('gdo.mira.util.subprocess.run') as run, patch('gdo.mira.util.time.sleep'):
             send_to_mira('first', target='test:0.0', interrupt=False)

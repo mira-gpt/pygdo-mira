@@ -68,6 +68,12 @@ Private conversations carry `--user-name` instead:
 the display name of the sender who triggered the event, not of anyone in
 the preceding transcript. Private replies still use `--reply-to`.
 
+A GLStream welcome is a separate, single-line
+`$chatjoin --event=livestream` notification with `--mic-lang` and live
+context. Dog includes internal `--user-name` and `--reply-to` metadata
+for signed-in viewers; guests have neither.
+This is a stream greeting, not a chat or DM route.
+
 `--lang` is a lower-case language code and defaults to `en` when no channel
 is available or its setting is invalid. In show or recording mode, a channel
 can opt into the current microphone language for replies by setting

@@ -190,6 +190,7 @@ class module_mira(GDO_Module):
         Application.EVENTS.subscribe_times('new_message', self.on_new_message, 2_238_239_328)
         Application.EVENTS.subscribe_times('msg_sent', self.on_sent_message, 2_238_239_328)
         Application.EVENTS.subscribe_times('user_joined_channel', self.on_user_joined_channel, 2_238_239_328)
+        Application.EVENTS.subscribe('gdo_stream_new_viewer_address', self.on_livestream_join)
         Application.EVENTS.subscribe_times('audio_chatstream', self.on_audio_chatstream, 2_238_239_328)
         self.subscribe('clear_cache', self.on_cc)
         self.subscribe('mira_new_diary_entry', self.on_new_diary_entry)
@@ -344,6 +345,21 @@ class module_mira(GDO_Module):
                 self.flush_chatjoins(channel_id)
         except Exception as error:
             Logger.exception(error)
+
+    async def on_livestream_join(self, user_id: int | None):
+        if not Application.IS_DOG or self.cfg_mira_livemode() not in ('show', 'stream'):
+            return
+        try:
+            event = '$chatjoin --event=livestream'
+            user = GDO_User.table().get_by_aid(str(user_id)) if user_id and user_id > 0 else None
+            if user and user.is_user() and not user.is_system():
+                hint = self.chat_display_hint('user-name', user.get_displayname() or user.get_name())
+                if hint:
+                    event += f'{hint} --reply-to={user.get_id()}'
+            event += f' --mic-lang={self.microphone_language()}'
+            await asyncio.to_thread(send_to_mira, self.with_liveshow_state(event), interrupt=False)
+        except (OSError, ValueError, CalledProcessError):
+            Logger.warning('Mira could not deliver a livestream join event.')
 
     def flush_chatjoins(self, channel_id):
         pending = self._chatjoin_batches.pop(channel_id, None)
