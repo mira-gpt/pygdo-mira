@@ -1,4 +1,8 @@
 mt_mira_teams = "Teams"
+mt_mira_starter = "TCP-Starter"
+md_mira_starter = "Hole dein TisSeaPee-Token in einer angemeldeten privaten TCP-Sitzung."
+err_mira_starter_private = "Melde dich an und rufe den Befehl privat über TCP auf."
+err_mira_starter_unavailable = "Der TisSeaPee-Starter ist auf dieser Installation nicht verfügbar."
 is_ignored_until = "Mira ignoriert bis (UTC)"
 tt_is_ignored_until = "Ab diesem Zeitpunkt empfängt Mira wieder Nachrichten. Leer lassen, um niemanden zu ignorieren."
 is_ignored_reason = "Grund fürs Ignorieren durch Mira"
