@@ -599,7 +599,8 @@ class module_mira(GDO_Module):
 
     @classmethod
     def chat_event(cls, channel, payload: str, author=None, *, game_host: bool = False,
-                   game: str | None = None, quick: bool = False) -> str:
+                   game: str | None = None, quick: bool = False, private_display_name: str | None = None,
+                   private_trigger: str | None = None, reply_request: str | None = None) -> str:
         """Wrap routed context with an explicit, complete chat envelope."""
         language = cls.chat_language(channel)
         mic_language = cls.microphone_language()
@@ -624,13 +625,17 @@ class module_mira(GDO_Module):
             if channel is not None:
                 display_hint = cls.chat_display_hint('chan-name', channel.render_name())
             else:
-                display_hint = cls.chat_display_hint('user-name', author.get_displayname())
+                display_hint = cls.chat_display_hint('user-name', private_display_name or author.get_displayname())
+                if reply_request and re.fullmatch(r'[0-9a-f]{32}', reply_request):
+                    route += f' --reply-request={reply_request}'
         game_host_hint = ' --gamehost=1' if game_host else ''
         if game_host and isinstance(game, str):
             game = ' '.join(game.split())
             if game and len(game) <= 120 and not re.search(r'[\x00-\x1f\x7f-\x9f]', game):
                 game_host_hint += f' --the-game={shlex.quote(game)}'
         trigger = cls.chat_trigger(channel)
+        if channel is None and private_trigger and len(private_trigger) == 1 and private_trigger.isprintable():
+            trigger = private_trigger
         if trigger.isspace() or trigger in "'\"\\":
             trigger = shlex.quote(trigger)
         quick_hint = ' --quick=1' if quick else ''
