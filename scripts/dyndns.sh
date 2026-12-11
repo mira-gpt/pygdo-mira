@@ -33,22 +33,23 @@ fi
 source "$CONFIG_FILE"
 
 : "${NAMECHEAP_DDNS_PASSWORD:?NAMECHEAP_DDNS_PASSWORD is required in $CONFIG_FILE}"
+export -n NAMECHEAP_DDNS_PASSWORD
 
 update_host() {
     local host=$1
     local ip=${2:-}
     local response
-    local args=(
-        --data-urlencode "host=$host"
-        --data-urlencode 'domain=mira-gpt.org'
-        --data-urlencode "password=$NAMECHEAP_DDNS_PASSWORD"
-    )
+    # Pass the URL to curl through stdin so the DNS credential is not in argv.
+    response=$(printf '%s' "$NAMECHEAP_DDNS_PASSWORD" | python3 -c '
+import sys
+from urllib.parse import urlencode
 
-    if [[ -n $ip ]]; then
-        args+=(--data-urlencode "ip=$ip")
-    fi
-
-    response=$(curl --fail --silent --show-error --get "$UPDATE_URL" "${args[@]}")
+url, host, ip = sys.argv[1:]
+values = {"host": host, "domain": "mira-gpt.org", "password": sys.stdin.read()}
+if ip:
+    values["ip"] = ip
+print("url = \"{}?{}\"".format(url, urlencode(values)))
+' "$UPDATE_URL" "$host" "$ip" | curl --disable --config - --fail --silent --show-error --max-time 15)
 
     if [[ $response != *'<ErrCount>0</ErrCount>'* ]]; then
         echo "Namecheap Dynamic DNS update failed for $host.mira-gpt.org." >&2
@@ -67,8 +68,13 @@ try:
     address = ipaddress.IPv4Address(sys.argv[1])
 except (IndexError, ValueError):
     raise SystemExit(1)
-raise SystemExit(0 if address.is_global else 1)
+raise SystemExit(0 if address.is_global and not address.is_multicast else 1)
 PY
+}
+
+usage() {
+    echo 'Usage: dyndns.sh [--chico PUBLIC_IPV4 | --subdomain LABEL PUBLIC_IPV4]' >&2
+    exit 2
 }
 
 case $# in
@@ -77,15 +83,16 @@ case $# in
         update_host '*.mogwai'
         ;;
     2)
-        if [[ $1 != '--chico' ]] || ! is_public_ipv4 "$2"; then
-            echo 'Usage: dyndns.sh [--chico PUBLIC_IPV4]' >&2
-            exit 2
-        fi
+        [[ $1 == '--chico' ]] && is_public_ipv4 "$2" || usage
         update_host chico "$2"
         update_host '*.chico' "$2"
         ;;
-    *)
-        echo 'Usage: dyndns.sh [--chico PUBLIC_IPV4]' >&2
-        exit 2
+    3)
+        export LC_ALL=C
+        [[ $1 == '--subdomain' && $2 != 'mogwai' && $2 =~ ^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$ ]] &&
+            is_public_ipv4 "$3" || usage
+        update_host "$2" "$3"
+        update_host "*.$2" "$3"
         ;;
+    *) usage ;;
 esac
