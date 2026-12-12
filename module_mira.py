@@ -1,8 +1,10 @@
 from __future__ import annotations
 
 import asyncio
+import json
 import re
 import shlex
+from collections import deque
 from datetime import datetime, timezone
 from subprocess import CalledProcessError
 from pathlib import Path
@@ -27,10 +29,11 @@ from gdo.core.connector.Bash import Bash
 from gdo.date.GDT_Duration import GDT_Duration
 from gdo.date.GDT_DateTime import GDT_DateTime
 from gdo.date.Time import Time
-from gdo.mira.util import send_to_mira, websocket_ai_allowed
+from gdo.mira.util import current_agent_busy, send_to_mira, websocket_ai_allowed
 from gdo.mira.GDT_ElevenDBGSaltMap import GDT_ElevenDBGSaltMap
 from gdo.mira.GDT_MiraMood import GDT_MiraMood
 from gdo.mira.GDT_MiraLiveMode import GDT_MiraLiveMode
+from gdo.mira.MixxxEvents import MixxxEvents
 
 from typing import TYPE_CHECKING
 
@@ -47,6 +50,7 @@ SHADOWLAMB_POLL_DELAY = 0.25
 HEALTH_DELAY = 30
 HEARTBEAT_CHECK_DELAY = 1
 CURRENT_SONG_CHECK_DELAY = 5
+MUSIC_EVENT_CHECK_DELAY = 0.4
 # A WebSocket/Web mirror of an IRC line can arrive a few milliseconds after
 # the original line.  Keep it out of Mira's conversational context without
 # suppressing a deliberate repeated line on the same connector.
@@ -63,6 +67,12 @@ class module_mira(GDO_Module):
     def __init__(self):
         super().__init__()
         self._chatjoin_batches = {}
+        self._music_event_cursor: tuple[Path, str, int] | None = None
+        self._music_event_job: asyncio.Task | None = None
+        self._music_event_last = None
+        self._music_ended_sessions = deque(maxlen=16)
+        self._mixxx_events = MixxxEvents()
+        self._mixxx_event_reader: asyncio.Task | None = None
 
     ##########
     # Module #
@@ -103,6 +113,7 @@ class module_mira(GDO_Module):
             GDT_String('mira_ticker_baselang').ascii().minlen(2).maxlen(3).pattern(r'^[a-z]{2,3}$').not_null().initial('en').tooltip('tt_mira_ticker_baselang'),
             GDT_Decimal('mira_btx_creds_per_letter').digits(8, 2).precision(2).min(0).max(99999999).not_null().initial('1.00').tooltip('tt_mira_btx_creds_per_letter'),
             GDT_Bool('mira_current_song_enabled').not_null().initial('1').tooltip('tt_mira_current_song_enabled'),
+            GDT_Bool('mira_music_events_enabled').not_null().initial('0').tooltip('tt_mira_music_events_enabled'),
             GDT_Path('mira_music_folder').existing_dir().initial(str(Path.home())).tooltip('tt_mira_music_folder'),
             GDT_Duration('live_away_msg_cycle_time').not_null().min(.2).max(300).initial('1s 420ms').tooltip('tt_mira_live_away_msg_cycle_time'),
             # Read existing installations until an explicit new mode is saved.
@@ -187,6 +198,7 @@ class module_mira(GDO_Module):
         Application.EVENTS.add_timer_async(HEARTBEAT_CHECK_DELAY, self.heartbeat_timer, Application.EVENTS.FOREVER)
         Application.EVENTS.add_timer_async(SHADOWLAMB_POLL_DELAY, self.shadowlamb_timer, Application.EVENTS.FOREVER)
         Application.EVENTS.add_timer_async(CURRENT_SONG_CHECK_DELAY, self.current_song_timer, Application.EVENTS.FOREVER)
+        Application.EVENTS.add_timer_async(MUSIC_EVENT_CHECK_DELAY, self.music_events_timer, Application.EVENTS.FOREVER)
         Application.EVENTS.subscribe_times('new_message', self.on_new_message, 2_238_239_328)
         Application.EVENTS.subscribe_times('msg_sent', self.on_sent_message, 2_238_239_328)
         Application.EVENTS.subscribe_times('user_joined_channel', self.on_user_joined_channel, 2_238_239_328)
@@ -200,6 +212,80 @@ class module_mira(GDO_Module):
             return
         from gdo.base.IPC import IPC
         IPC.send_to_dog('mira.ipc_diary', [str(owner), str(entry), str(paragraph)])
+
+    async def music_events_timer(self):
+        if not Application.IS_DOG:
+            return
+        if not self.get_config_value('mira_music_events_enabled'):
+            if self._mixxx_event_reader and not self._mixxx_event_reader.done():
+                self._mixxx_event_reader.cancel()
+            return
+        if self._mixxx_event_reader is None or self._mixxx_event_reader.done():
+            from gdo.audio.mixxx_socket import socket_path
+            from gdo.audio.module_audio import module_audio
+            configured = module_audio.instance().get_config_val('audio_mixxx_socket')
+            self._mixxx_event_reader = asyncio.create_task(self._mixxx_events.listen(socket_path(configured)))
+        if self._music_event_job is None or self._music_event_job.done():
+            self._music_event_job = asyncio.create_task(self.deliver_music_updates())
+
+    async def deliver_music_updates(self):
+        await self.deliver_music_events()
+        if (batch := self._mixxx_events.batch()) is None:
+            return
+        seq, message = batch
+        try:
+            if await asyncio.to_thread(current_agent_busy) is not False:
+                return
+            await asyncio.to_thread(send_to_mira, message, require_idle=True)
+        except (OSError, ValueError, CalledProcessError):
+            return
+        self._mixxx_events.acknowledge(seq)
+
+    async def deliver_music_events(self):
+        from gdo.audio.tb_pattern import read_music_events
+
+        try:
+            live = await asyncio.to_thread(read_music_events, 1)
+        except (FileNotFoundError, ConnectionRefusedError):
+            live = None
+        except (OSError, ValueError):
+            # Timeouts or invalid reads do not prove that the app has quit.
+            live = self._music_event_last
+        last = self._music_event_last
+        if last and (live is None or last[:2] != live[:2]):
+            path, session, revision, events = last
+            self._music_ended_sessions.append((path, session, revision + 1, [*events, ('lifecycle', 'quit')]))
+        self._music_event_last = live
+
+        pending = self._music_ended_sessions[0] if self._music_ended_sessions else live
+        if pending is None or await asyncio.to_thread(current_agent_busy) is not False:
+            return
+        path, session, revision, events = pending
+        try:
+            cursor = self._music_event_cursor
+            seen = cursor[2] if cursor and cursor[:2] == (path, session) else 0
+            first = revision - len(events) + 1
+            new = [(seq, field, value) for seq, (field, value) in enumerate(events, first) if seq > seen]
+            if not new:
+                if self._music_ended_sessions:
+                    self._music_ended_sessions.popleft()
+                return
+            dropped = max(0, first - seen - 1)
+            extra = f' --dropped={dropped}' if dropped else ''
+            lines = []
+            for seq, field, value in new:
+                if field == 'lifecycle':
+                    lines.extend(f'${kind} --event={value} --app=tb303 --seq={seq}' for kind in ('music', 'app'))
+                else:
+                    lines.append(f'$music --event=303 --changed={field} --value={json.dumps(value)} --seq={seq}')
+            header = f'$events --count={len(lines)} --sock={shlex.quote(str(path))} --session={session}{extra}'
+            await asyncio.to_thread(send_to_mira, '\n'.join([header, *lines, '$events_done']), require_idle=True)
+        except (OSError, ValueError, CalledProcessError):
+            # A stopped/old app or busy Codex must not advance the cursor.
+            return
+        self._music_event_cursor = (path, session, revision)
+        if self._music_ended_sessions:
+            self._music_ended_sessions.popleft()
 
     async def current_song_timer(self):
         if not Application.IS_DOG:

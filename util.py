@@ -186,7 +186,21 @@ def send_repl_prompt(text: str) -> None:
 
 
 def send_to_mira(text: str, *, submit: bool = True, target: str | None = None, interrupt: bool = True,
-                 busy: bool | None = None) -> None:
+                 busy: bool | None = None, require_idle: bool = False) -> None:
+    """Deliver ordinary Mira input through the agent's default route."""
+    _deliver_to_mira(text, submit=submit, target=target, interrupt=interrupt,
+                     busy=busy, require_idle=require_idle)
+
+
+def send_sip_chatstream_to_mira(text: str) -> None:
+    """Deliver a private call event directly, outside the ordinary event route."""
+    if not isinstance(text, str) or not text.startswith('$sipcall '):
+        raise ValueError('Direct SIP delivery requires a SIP call envelope')
+    _deliver_to_mira(text, interrupt=False)
+
+
+def _deliver_to_mira(text: str, *, submit: bool = True, target: str | None = None, interrupt: bool = True,
+                     busy: bool | None = None, require_idle: bool = False) -> None:
     """Send literal text to the configured agent's visible tmux terminal.
 
     ``submit`` uses the Codex editor's reliable submission sequence: two
@@ -200,6 +214,10 @@ def send_to_mira(text: str, *, submit: bool = True, target: str | None = None, i
     if '\0' in text:
         raise ValueError('Mira tmux text must not contain NUL bytes')
 
+    if require_idle:
+        if current_agent_busy() is not False:
+            raise BlockingIOError('Mira is not confirmed idle')
+        busy = False
     text = with_busy_hint(text, current_agent_busy() if busy is None else busy)
 
     destination = target or tmux_target()
@@ -209,9 +227,16 @@ def send_to_mira(text: str, *, submit: bool = True, target: str | None = None, i
     if submit and interrupt:
         # Avoid an empty Ctrl-C, which exits Mira's terminal. The harmless text
         # makes Ctrl-C cancel the current prompt instead.
-        subprocess.run(tmux_command() + ['send-keys', '-t', destination, '-l', '--', 'quack'], check=True)
-        time.sleep(0.1)
-        subprocess.run(tmux_command() + ['send-keys', '-t', destination, 'C-c'], check=True)
+        if require_idle:
+            command = tmux_command()
+            if current_agent_busy() is not False:
+                raise BlockingIOError('Mira became busy')
+            subprocess.run(command + ['send-keys', '-t', destination, '-l', '--', 'quack',
+                                       ';', 'send-keys', '-t', destination, 'C-c'], check=True)
+        else:
+            subprocess.run(tmux_command() + ['send-keys', '-t', destination, '-l', '--', 'quack'], check=True)
+            time.sleep(0.1)
+            subprocess.run(tmux_command() + ['send-keys', '-t', destination, 'C-c'], check=True)
         time.sleep(0.1)
 
     payload = text + ('  ' if submit else '')

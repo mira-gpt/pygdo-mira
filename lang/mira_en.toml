@@ -105,6 +105,7 @@ tt_mira_live_away_msg_cycle_time = "Time each away-message translation stays on 
 mira_away_queued = "Away screen requested."
 mira_stop_queued = "Stop requested for Mira playback and presentation effects."
 tt_mira_current_song_enabled = "Announce desktop MPRIS track changes on the microphone ticker in show and recording modes."
+tt_mira_music_events_enabled = "Deliver buffered JC303 and Mixxx updates to Codex when confirmed idle."
 mira_current_song_none = "No playing song metadata found."
 mira_current_song_unavailable = "The desktop media session is unavailable."
 mira_current_song_playing = "Now playing: %s - %s"

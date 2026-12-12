@@ -48,6 +48,7 @@ md_mira_click = "Einen Klick auf eine exakt benannte Schaltfläche oder einen Li
 mira_click_queued = "Klick an Firefox Assist übergeben. Ausführung noch nicht bestätigt."
 mira_click_unavailable = "Keine nutzbare Firefox-Assist-Sitzung oder keine aktuelle Tab-Aufnahme."
 tt_mira_current_song_enabled = "Titelwechsel der Desktop-Mediaplayer im Show- und Recording-Modus auf der Mikrofon-Laufschrift anzeigen."
+tt_mira_music_events_enabled = "Gepufferte Änderungen von JC303 und Mixxx an Codex senden, sobald er nachweislich frei ist."
 mira_current_song_none = "Kein laufender Song mit Metadaten gefunden."
 mira_current_song_unavailable = "Die Desktop-Mediensitzung ist nicht erreichbar."
 mira_current_song_playing = "Läuft gerade: %s - %s"
